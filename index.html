@@ -1,0 +1,3907 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>UmbraVTT — Mesa Virtual de RPG</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            obsidian: '#0b0f17',
+            panel: '#0f1623',
+            borderSubtle: '#1e293b',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b0f17;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Glassmorphism panels */
+    .glass-panel {
+      background: rgba(13, 19, 31, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(30, 41, 59, 0.9);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+
+    /* Custom sleek scrollbars */
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Custom range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      background: #1e293b;
+      border-radius: 9999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #0b0f17;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.5);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #f59e0b;
+      border: 2px solid #0b0f17;
+      cursor: pointer;
+    }
+
+    /* Main interactive canvas */
+    #vtt-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    /* Tool button active glow */
+    .tool-btn.active {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.65);
+      box-shadow: 0 0 14px rgba(245, 158, 11, 0.18);
+    }
+
+    /* Keycap badges */
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 22px;
+      padding: 1px 6px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f8fafc;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Subtle animations */
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-obsidian text-slate-200">
+  <!-- Full-Viewport Canvas -->
+  <canvas id="vtt-canvas"></canvas>
+
+  <!-- ==================== TOP BAR (GM MODE) ==================== -->
+  <header id="gm-topbar" class="fixed top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+    <!-- Left: Brand + Scene Manager -->
+    <div class="glass-panel rounded-xl px-3 py-1.5 flex items-center gap-2.5 pointer-events-auto max-w-full">
+      <div class="flex items-center gap-2 pr-2 border-r border-slate-700/80">
+        <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20 shrink-0">
+          <svg class="w-4 h-4 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+            <path d="M2 17l10 5 10-5"/>
+            <path d="M2 12l10 5 10-5"/>
+          </svg>
+        </div>
+        <span class="font-bold tracking-tight text-sm text-white hidden sm:inline">Umbra<span class="text-amber-400">VTT</span></span>
+      </div>
+
+      <!-- Scene Selector -->
+      <div class="flex items-center gap-1.5">
+        <select id="scene-select" title="Selecionar Cena / Mapa" class="bg-slate-900/90 border border-slate-700/80 text-slate-100 text-xs font-medium rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-amber-500 max-w-[150px] sm:max-w-[200px] truncate cursor-pointer">
+        </select>
+        <button id="btn-scene-menu" title="Gerenciar Cenas (Criar, Renomear, Excluir)" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 text-slate-300 hover:text-white border border-slate-700/70 transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Autosave Indicator -->
+      <div id="save-indicator" class="hidden md:flex items-center gap-1.5 pl-2 border-l border-slate-700/80 text-[11px] text-slate-400">
+        <span id="save-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span id="save-text">Salvo</span>
+      </div>
+    </div>
+
+    <!-- Right: View Modes, 2nd Window, Import/Export, Help -->
+    <div class="glass-panel rounded-xl px-2 py-1.5 flex items-center gap-1.5 pointer-events-auto">
+      <!-- Toggle Player / GM Mode -->
+      <button id="btn-toggle-view" title="Alternar para Modo Jogador (Tecla V)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
+        <span class="hidden md:inline">Modo Jogador</span>
+        <kbd class="hidden lg:inline-flex bg-amber-500/20 border-amber-500/40 text-amber-200">V</kbd>
+      </button>
+
+      <!-- Open 2nd Player Window -->
+      <button id="btn-second-window" title="Abrir 2ª Janela dos Jogadores sincronizada (BroadcastChannel)" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-200 border border-slate-700/80 text-xs font-medium transition">
+        <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/>
+          <line x1="8" y1="21" x2="16" y2="21"/>
+          <line x1="12" y1="17" x2="12" y2="21"/>
+        </svg>
+        <span class="hidden xl:inline">2ª Janela</span>
+      </button>
+
+      <!-- Sync Camera Toggle (visible when 2nd window used) -->
+      <button id="btn-sync-camera" title="Sincronizar posição da câmera com a 2ª Janela" class="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-400 border border-slate-700/80 text-xs transition" data-active="true">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+      </button>
+
+      <div class="w-px h-5 bg-slate-700/80 mx-0.5 hidden sm:block"></div>
+
+      <!-- Export JSON -->
+      <button id="btn-export-json" title="Exportar Campanha (.json)" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/70 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+      </button>
+
+      <!-- Import JSON -->
+      <button id="btn-import-json" title="Importar Campanha (.json)" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/70 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="17 8 12 3 7 8"/>
+          <line x1="12" y1="3" x2="12" y2="15"/>
+        </svg>
+      </button>
+      <input id="input-import-json" type="file" accept=".json,application/json" class="hidden" />
+
+      <!-- Shortcuts / Help -->
+      <button id="btn-help" title="Atalhos e Ajuda (?)" class="w-7 h-7 flex items-center justify-center rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-300 hover:text-amber-300 border border-slate-700/70 text-xs font-bold transition">
+        ?
+      </button>
+
+      <!-- Toggle Right Sidebar -->
+      <button id="btn-toggle-sidebar" title="Recolher/Expandir Painel Lateral" class="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/90 text-slate-300 hover:text-white border border-slate-700/70 transition">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+          <line x1="15" y1="3" x2="15" y2="21"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== PLAYER MODE OVERLAY ==================== -->
+  <div id="player-mode-controls" class="fixed top-3 right-3 z-40 hidden items-center gap-2">
+    <span id="player-sync-badge" class="hidden px-2.5 py-1 rounded-lg bg-emerald-950/75 border border-emerald-500/40 text-emerald-300 text-[11px] font-medium backdrop-blur-md">
+      ● Tela dos Jogadores Sincronizada
+    </span>
+    <button id="btn-exit-player-mode" title="Voltar ao Modo Mestre (Tecla V)" class="px-3 py-1.5 rounded-xl bg-slate-900/55 hover:bg-slate-900/90 text-slate-200 hover:text-amber-300 border border-slate-700/60 hover:border-amber-500/50 backdrop-blur-md text-xs font-semibold transition flex items-center gap-1.5 shadow-lg">
+      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/>
+        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/>
+        <line x1="1" y1="1" x2="23" y2="23"/>
+      </svg>
+      <span>Modo Mestre (V)</span>
+    </button>
+  </div>
+
+  <!-- ==================== LEFT FLOATING TOOLBAR ==================== -->
+  <aside id="gm-toolbar" class="fixed left-3 top-1/2 -translate-y-1/2 z-30 glass-panel rounded-2xl p-1.5 flex flex-col gap-1.5">
+    <button data-tool="select" title="Selecionar / Mover Tokens e Abrir Portas (S)" class="tool-btn active w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-white transition relative group">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
+        <path d="M13 13l6 6"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">S</span>
+    </button>
+
+    <button data-tool="wall" title="Desenhar Paredes — Clique contínuo, ESC ou Botão Direito finaliza (W)" class="tool-btn w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-white transition relative">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 20L10 6l5 9 5-11"/>
+        <circle cx="4" cy="20" r="1.5" fill="currentColor"/>
+        <circle cx="10" cy="6" r="1.5" fill="currentColor"/>
+        <circle cx="15" cy="15" r="1.5" fill="currentColor"/>
+        <circle cx="20" cy="4" r="1.5" fill="currentColor"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">W</span>
+    </button>
+
+    <button data-tool="door" title="Desenhar / Interagir com Portas (D)" class="tool-btn w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-white transition relative">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 4h3a2 2 0 0 1 2 2v14"/>
+        <path d="M2 20h20"/>
+        <path d="M13 20V4L6 6v14"/>
+        <circle cx="10" cy="12" r="1" fill="currentColor"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">D</span>
+    </button>
+
+    <button data-tool="erase" title="Borracha de Paredes e Portas (E ou X)" class="tool-btn w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-red-400 transition relative">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 20H7L3 16c-.6-.6-.6-1.5 0-2.1l10-10c.6-.6 1.5-.6 2.1 0l6 6c.6.6.6 1.5 0 2.1L13 20"/>
+        <path d="M6 11l7 7"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">E</span>
+    </button>
+
+    <div class="h-px bg-slate-700/80 mx-1 my-0.5"></div>
+
+    <button data-tool="ruler" title="Régua de Distância (R)" class="tool-btn w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-white transition relative">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21.3 8.7l-6-6a1 1 0 0 0-1.4 0L2.7 13.9a1 1 0 0 0 0 1.4l6 6a1 1 0 0 0 1.4 0l11.2-11.2a1 1 0 0 0 0-1.4z"/>
+        <path d="M7.5 9.5l2 2"/>
+        <path d="M10.5 6.5l2 2"/>
+        <path d="M13.5 3.5l2 2"/>
+        <path d="M4.5 12.5l2 2"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">R</span>
+    </button>
+
+    <button data-tool="ping" title="Ping no Mapa — ou Alt+Clique a qualquer momento (P)" class="tool-btn w-10 h-10 rounded-xl border border-transparent flex items-center justify-center text-slate-300 hover:bg-slate-800/80 hover:text-white transition relative">
+      <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/>
+        <circle cx="12" cy="12" r="7" stroke-opacity="0.7"/>
+        <circle cx="12" cy="12" r="10.5" stroke-opacity="0.35"/>
+      </svg>
+      <span class="absolute bottom-0.5 right-1 text-[9px] font-bold opacity-60">P</span>
+    </button>
+  </aside>
+
+  <!-- ==================== BOTTOM CONTEXT HINT PILL ==================== -->
+  <div id="tool-hint-pill" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-20 glass-panel rounded-full px-4 py-1.5 text-[11px] text-slate-300 flex items-center gap-2 pointer-events-none transition-opacity duration-200 max-w-[90vw] truncate">
+    <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
+    <span id="tool-hint-text">Arraste tokens, clique em portas para abrir/fechar • Shift+Scroll ou Q/E gira a visão • Alt+Clique envia Ping</span>
+  </div>
+
+  <!-- ==================== RIGHT COLLAPSIBLE SIDEBAR ==================== -->
+  <aside id="gm-sidebar" class="fixed top-16 right-3 bottom-3 w-[310px] sm:w-[330px] max-w-[calc(100vw-24px)] z-30 glass-panel rounded-2xl flex flex-col overflow-hidden transition-transform duration-200">
+    <!-- Tabs -->
+    <div class="grid grid-cols-3 p-1.5 gap-1 border-b border-slate-800 bg-slate-950/40 shrink-0">
+      <button data-tab="tokens" class="sidebar-tab py-1.5 rounded-xl text-xs font-semibold transition bg-amber-500/20 text-amber-300 border border-amber-500/40">
+        Tokens
+      </button>
+      <button data-tab="map" class="sidebar-tab py-1.5 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent">
+        Mapa & Grade
+      </button>
+      <button data-tab="fog" class="sidebar-tab py-1.5 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent">
+        Névoa & Visão
+      </button>
+    </div>
+
+    <!-- Tab Contents -->
+    <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-4">
+
+      <!-- ===== TAB: TOKENS ===== -->
+      <div id="tab-tokens" class="space-y-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tokens na Cena</span>
+          <button id="btn-add-token" class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shadow-md shadow-amber-500/20 flex items-center gap-1">
+            <span>+ Novo Token</span>
+          </button>
+        </div>
+
+        <!-- Token List -->
+        <div id="token-list" class="space-y-1.5 max-h-[210px] overflow-y-auto custom-scroll pr-0.5">
+          <!-- Populated dynamically -->
+        </div>
+
+        <!-- Token Inspector -->
+        <div id="token-inspector" class="hidden pt-3 border-t border-slate-800 space-y-3 animate-fade-in">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+              <span>Inspetor de Token</span>
+            </h3>
+            <button id="btn-center-token" title="Centralizar câmera no token" class="text-[11px] text-slate-400 hover:text-amber-300 underline">
+              Centralizar
+            </button>
+          </div>
+
+          <!-- Avatar + Name + Type -->
+          <div class="flex items-center gap-3">
+            <div class="relative shrink-0 group">
+              <div id="insp-avatar-preview" class="w-14 h-14 rounded-full border-2 border-emerald-500 bg-slate-800 flex items-center justify-center font-bold text-lg text-white overflow-hidden shadow-inner">
+                EL
+              </div>
+              <label for="insp-avatar-file" title="Alterar imagem do token" class="absolute inset-0 rounded-full bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center cursor-pointer transition text-[10px] font-semibold text-amber-300">
+                Foto
+              </label>
+              <input id="insp-avatar-file" type="file" accept="image/*" class="hidden" />
+            </div>
+
+            <div class="flex-1 space-y-1.5 min-w-0">
+              <input id="insp-name" type="text" placeholder="Nome do personagem" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500" />
+              <div class="grid grid-cols-3 gap-1">
+                <button data-token-type="ally" class="insp-type-btn py-1 rounded-md text-[11px] font-semibold border transition">Aliado</button>
+                <button data-token-type="enemy" class="insp-type-btn py-1 rounded-md text-[11px] font-semibold border transition">Inimigo</button>
+                <button data-token-type="light" class="insp-type-btn py-1 rounded-md text-[11px] font-semibold border transition">Luz</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Color & Remove Avatar -->
+          <div class="flex items-center justify-between gap-2 bg-slate-900/60 p-2 rounded-xl border border-slate-800">
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <span>Cor / Borda</span>
+              <input id="insp-color" type="color" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0" />
+            </label>
+            <button id="btn-clear-avatar" class="hidden text-[11px] text-rose-400 hover:text-rose-300 px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30">
+              Remover Foto
+            </button>
+            <label class="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+              <input id="insp-hidden" type="checkbox" class="accent-amber-500 rounded" />
+              <span>Oculto</span>
+            </label>
+          </div>
+
+          <!-- HP & Size -->
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-slate-900/60 p-2 rounded-xl border border-slate-800 space-y-1">
+              <span class="text-[11px] text-slate-400 font-medium">HP (Atual / Máx)</span>
+              <div class="flex items-center gap-1">
+                <input id="insp-hp" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-xs text-emerald-300 text-center focus:outline-none focus:border-amber-500" />
+                <span class="text-slate-500 text-xs">/</span>
+                <input id="insp-maxhp" type="number" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-xs text-slate-300 text-center focus:outline-none focus:border-amber-500" />
+              </div>
+            </div>
+
+            <div class="bg-slate-900/60 p-2 rounded-xl border border-slate-800 space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="text-slate-400 font-medium">Tamanho</span>
+                <span id="insp-size-val" class="text-amber-300 font-semibold">1.0x</span>
+              </div>
+              <input id="insp-size" type="range" min="0.5" max="4" step="0.25" class="w-full mt-1.5" />
+            </div>
+          </div>
+
+          <!-- Vision Settings -->
+          <div class="bg-slate-900/60 p-2.5 rounded-xl border border-slate-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Campo de Visão</span>
+              <span class="text-[10px] text-slate-500">Girar: Q / E ou Shift+Scroll</span>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Alcance</span>
+                <span id="insp-range-val" class="text-amber-300 font-semibold">12.0 m</span>
+              </div>
+              <input id="insp-range" type="range" min="0" max="45" step="0.5" class="w-full" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Ângulo de Visão</span>
+                <span id="insp-angle-val" class="text-amber-300 font-semibold">360°</span>
+              </div>
+              <input id="insp-angle" type="range" min="20" max="360" step="5" class="w-full" />
+              <div class="flex gap-1 mt-1.5">
+                <button data-preset-angle="60" class="preset-angle-btn flex-1 py-0.5 text-[10px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">60°</button>
+                <button data-preset-angle="90" class="preset-angle-btn flex-1 py-0.5 text-[10px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">90°</button>
+                <button data-preset-angle="140" class="preset-angle-btn flex-1 py-0.5 text-[10px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">140°</button>
+                <button data-preset-angle="360" class="preset-angle-btn flex-1 py-0.5 text-[10px] rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">360°</button>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-300">Rotação</span>
+                <span id="insp-rot-val" class="text-amber-300 font-semibold">0°</span>
+              </div>
+              <input id="insp-rot" type="range" min="0" max="359" step="1" class="w-full" />
+            </div>
+
+            <!-- Enemy-specific Vision Cone Options -->
+            <div id="insp-enemy-opts" class="hidden pt-2 border-t border-slate-800 space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-rose-300 font-medium">Cor do Cone de Alerta</span>
+                <input id="insp-cone-color" type="color" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0" />
+              </div>
+              <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input id="insp-show-cone" type="checkbox" class="accent-rose-500 rounded" />
+                <span>Mostrar cone na Visão do Jogador</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div id="token-inspector-empty" class="text-center py-6 px-3 rounded-xl border border-dashed border-slate-800 text-xs text-slate-500">
+          Clique em um token no mapa ou na lista acima para editar nome, HP, avatar e campo de visão.
+        </div>
+      </div>
+
+      <!-- ===== TAB: MAP & GRID ===== -->
+      <div id="tab-map" class="hidden space-y-4">
+        <!-- Upload Map Dropzone -->
+        <div id="map-dropzone" class="rounded-xl border-2 border-dashed border-slate-700 hover:border-amber-500/70 bg-slate-900/50 p-4 text-center cursor-pointer transition group">
+          <svg class="w-7 h-7 mx-auto mb-1.5 text-slate-400 group-hover:text-amber-400 transition" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+            <circle cx="8.5" cy="8.5" r="1.5"/>
+            <polyline points="21 15 16 10 5 21"/>
+          </svg>
+          <p class="text-xs font-semibold text-slate-200">Subir Imagem de Mapa</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Arraste aqui ou clique (PNG, JPG, WebP)</p>
+          <input id="input-map-file" type="file" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Grid Settings -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Grade & Escala</span>
+            <label class="flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+              <input id="map-grid-enabled" type="checkbox" class="accent-amber-500 rounded" />
+              <span>Exibir Grade</span>
+            </label>
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Tamanho da Célula</span>
+              <span id="map-grid-size-val" class="text-amber-300 font-semibold">60 px</span>
+            </div>
+            <input id="map-grid-size" type="range" min="20" max="160" step="2" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Metros por Quadrado</span>
+              <span id="map-grid-meters-val" class="text-amber-300 font-semibold">1.5 m</span>
+            </div>
+            <input id="map-grid-meters" type="range" min="0.5" max="10" step="0.5" class="w-full" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Opacidade da Grade</span>
+              <span id="map-grid-opacity-val" class="text-amber-300 font-semibold">25%</span>
+            </div>
+            <input id="map-grid-opacity" type="range" min="0.05" max="0.9" step="0.05" class="w-full" />
+          </div>
+
+          <label class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs text-slate-300 cursor-pointer">
+            <span>Encaixar Tokens na Grade (Snap)</span>
+            <input id="map-grid-snap" type="checkbox" class="accent-amber-500 rounded" />
+          </label>
+        </div>
+
+        <!-- Map Utilities -->
+        <div class="space-y-2">
+          <button id="btn-reset-camera" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+            Resetar Câmera (Enquadrar Mapa)
+          </button>
+          <button id="btn-clear-walls" class="w-full py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-xs font-semibold border border-rose-500/30 transition">
+            Apagar Todas Paredes & Portas da Cena
+          </button>
+          <button id="btn-restore-demo" class="w-full py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-semibold border border-amber-500/30 transition">
+            Recriar Cena de Demonstração
+          </button>
+        </div>
+      </div>
+
+      <!-- ===== TAB: FOG & VISION ===== -->
+      <div id="tab-fog" class="hidden space-y-3.5">
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-3">
+          <label class="flex items-center justify-between cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold text-white">Névoa de Guerra Dinâmica</p>
+              <p class="text-[11px] text-slate-400">Calcula visão em tempo real com paredes</p>
+            </div>
+            <input id="fog-enabled" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          </label>
+
+          <div class="pt-2 border-t border-slate-800">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Opacidade da Névoa (Mestre)</span>
+              <span id="fog-gm-opacity-val" class="text-amber-300 font-semibold">55%</span>
+            </div>
+            <input id="fog-gm-opacity" type="range" min="0.15" max="0.95" step="0.05" class="w-full" />
+            <p class="text-[10px] text-slate-500 mt-1">No Modo Jogador, áreas não vistas ficam sempre 100% pretas.</p>
+          </div>
+        </div>
+
+        <!-- Exploration Memory -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-2.5">
+          <label class="flex items-center justify-between cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold text-white">Memória de Exploração</p>
+              <p class="text-[11px] text-slate-400">Áreas já visitadas ficam semi-iluminadas</p>
+            </div>
+            <input id="fog-exploration" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          </label>
+          <button id="btn-clear-exploration" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition">
+            Limpar Exploração desta Cena
+          </button>
+        </div>
+
+        <!-- Enemy Stealth Visibility -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-2.5">
+          <label class="flex items-center justify-between cursor-pointer">
+            <div>
+              <p class="text-xs font-semibold text-white">Ocultar Inimigos Fora da Visão</p>
+              <p class="text-[11px] text-slate-400">No Modo Jogador, inimigos só aparecem se vistos por um aliado</p>
+            </div>
+            <input id="fog-hide-enemies" type="checkbox" class="w-4 h-4 accent-amber-500 rounded" />
+          </label>
+        </div>
+
+        <!-- Vision Mode -->
+        <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-2">
+          <p class="text-xs font-semibold text-white">Fonte de Visão dos Aliados</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <button data-vision-mode="all" class="vision-mode-btn py-2 px-2 rounded-lg text-[11px] font-semibold border transition text-center">
+              Todos Aliados
+            </button>
+            <button data-vision-mode="selected" class="vision-mode-btn py-2 px-2 rounded-lg text-[11px] font-semibold border transition text-center">
+              Apenas Selecionado
+            </button>
+          </div>
+          <p class="text-[10px] text-slate-500">Fontes do tipo "Luz" iluminam o ambiente em ambos os modos.</p>
+        </div>
+
+        <!-- Scene Stats -->
+        <div class="bg-slate-950/60 p-2.5 rounded-xl border border-slate-800/80 flex items-center justify-around text-center">
+          <div>
+            <p id="stat-walls" class="text-sm font-bold text-amber-400">0</p>
+            <p class="text-[10px] text-slate-400">Paredes</p>
+          </div>
+          <div class="w-px h-6 bg-slate-800"></div>
+          <div>
+            <p id="stat-doors" class="text-sm font-bold text-emerald-400">0</p>
+            <p class="text-[10px] text-slate-400">Portas</p>
+          </div>
+          <div class="w-px h-6 bg-slate-800"></div>
+          <div>
+            <p id="stat-tokens" class="text-sm font-bold text-sky-400">0</p>
+            <p class="text-[10px] text-slate-400">Tokens</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Help & Shortcuts Modal -->
+  <div id="modal-help" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-2xl max-w-lg w-full p-5 space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="text-base font-bold text-white flex items-center gap-2">
+          <span class="text-amber-400">★</span> Atalhos e Comandos — UmbraVTT
+        </h2>
+        <button data-close-modal="modal-help" class="text-slate-400 hover:text-white text-lg leading-none px-2">&times;</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Mover Câmera (Pan)</span>
+          <span class="flex items-center gap-1"><kbd>Espaço</kbd> + Arrastar</span>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Zoom no Cursor</span>
+          <kbd>Scroll</kbd>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Girar Cone de Visão</span>
+          <span class="flex items-center gap-1"><kbd>Q</kbd> <kbd>E</kbd> ou <kbd>Shift</kbd>+Scroll</span>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Modo Mestre / Jogador</span>
+          <kbd>V</kbd>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Abrir / Fechar Porta</span>
+          <span class="text-amber-300 font-medium">Clique na Porta</span>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Ping Rápido no Mapa</span>
+          <span class="flex items-center gap-1"><kbd>Alt</kbd> + Clique</span>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Ferramentas</span>
+          <span class="flex items-center gap-1"><kbd>S</kbd><kbd>W</kbd><kbd>D</kbd><kbd>E</kbd><kbd>R</kbd><kbd>P</kbd></span>
+        </div>
+        <div class="flex items-center justify-between bg-slate-900/70 p-2 rounded-lg border border-slate-800">
+          <span class="text-slate-300">Finalizar Parede</span>
+          <span class="flex items-center gap-1"><kbd>ESC</kbd> / Dir.</span>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-400 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
+        <strong class="text-amber-300">Dica de Mestre:</strong> Ao selecionar um token, você também pode arrastar a <strong>seta dourada</strong> à frente dele para girar a visão com precisão, e segurar <kbd>Shift</kbd> ao desenhar paredes para travar ângulos retos (45°/90°).
+      </p>
+      <div class="flex justify-end">
+        <button data-close-modal="modal-help" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+          Entendi
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scene Manager Modal -->
+  <div id="modal-scenes" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-5 space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h2 class="text-base font-bold text-white">Gerenciador de Cenas (Mapas)</h2>
+        <button data-close-modal="modal-scenes" class="text-slate-400 hover:text-white text-lg leading-none px-2">&times;</button>
+      </div>
+      <div id="scene-manager-list" class="space-y-2 max-h-60 overflow-y-auto custom-scroll"></div>
+      <div class="flex gap-2 pt-2 border-t border-slate-800">
+        <input id="input-new-scene-name" type="text" placeholder="Nome da nova cena (ex: Taverna)" class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500" />
+        <button id="btn-create-scene" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition shrink-0">
+          + Criar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Confirmation / Info Modal (Replaces alert() and confirm()) -->
+  <div id="modal-dialog" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-panel rounded-2xl max-w-md w-full p-5 space-y-4 animate-fade-in">
+      <h3 id="dialog-title" class="text-base font-bold text-white">Aviso</h3>
+      <p id="dialog-message" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="dialog-cancel" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition">
+          Cancelar
+        </button>
+        <button id="dialog-confirm" class="px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition">
+          Confirmar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-12 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+  (() => {
+    'use strict';
+
+    /* =========================================================================
+       1. UTILITIES & PERSISTENCE (IndexedDB + Fallback)
+       ========================================================================= */
+    const uid = () => 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const degToRad = (d) => (d * Math.PI) / 180;
+    const radToDeg = (r) => (r * 180) / Math.PI;
+    const normDeg = (d) => ((d % 360) + 360) % 360;
+    const dist2D = (x1, y1, x2, y2) => Math.hypot(x2 - x1, y2 - y1);
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        info: 'border-slate-700 bg-slate-900/95 text-slate-100',
+        success: 'border-emerald-500/50 bg-emerald-950/90 text-emerald-200',
+        warn: 'border-amber-500/50 bg-amber-950/90 text-amber-200',
+        error: 'border-rose-500/50 bg-rose-950/90 text-rose-200',
+      };
+      const el = document.createElement('div');
+      el.className = `px-3.5 py-2 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md animate-fade-in ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function openDialog({ title, message, confirmText = 'Confirmar', cancelText = 'Cancelar', showCancel = true, danger = false }) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('modal-dialog');
+        const titleEl = document.getElementById('dialog-title');
+        const msgEl = document.getElementById('dialog-message');
+        const btnOk = document.getElementById('dialog-confirm');
+        const btnCancel = document.getElementById('dialog-cancel');
+
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        btnOk.textContent = confirmText;
+        btnCancel.textContent = cancelText;
+        btnCancel.style.display = showCancel ? '' : 'none';
+        btnOk.className = danger
+          ? 'px-4 py-1.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold transition'
+          : 'px-4 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold transition';
+
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+
+        const cleanup = (result) => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          btnOk.onclick = null;
+          btnCancel.onclick = null;
+          resolve(result);
+        };
+        btnOk.onclick = () => cleanup(true);
+        btnCancel.onclick = () => cleanup(false);
+      });
+    }
+
+    // IndexedDB Wrapper for large maps & campaigns
+    const UmbraDB = {
+      dbName: 'UmbraVTT_Database',
+      storeName: 'campaigns',
+      db: null,
+      async init() {
+        return new Promise((resolve) => {
+          try {
+            if (!window.indexedDB) return resolve(false);
+            const req = indexedDB.open(this.dbName, 1);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(this.storeName)) {
+                db.createObjectStore(this.storeName);
+              }
+            };
+            req.onsuccess = (e) => {
+              this.db = e.target.result;
+              resolve(true);
+            };
+            req.onerror = () => resolve(false);
+          } catch (err) {
+            console.warn('IndexedDB indisponível:', err);
+            resolve(false);
+          }
+        });
+      },
+      async save(data) {
+        if (!this.db) return false;
+        return new Promise((resolve) => {
+          try {
+            const tx = this.db.transaction(this.storeName, 'readwrite');
+            tx.objectStore(this.storeName).put(data, 'current');
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          } catch (err) {
+            console.warn('Erro ao salvar no IndexedDB:', err);
+            resolve(false);
+          }
+        });
+      },
+      async load() {
+        if (!this.db) return null;
+        return new Promise((resolve) => {
+          try {
+            const tx = this.db.transaction(this.storeName, 'readonly');
+            const req = tx.objectStore(this.storeName).get('current');
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => resolve(null);
+          } catch (err) {
+            resolve(null);
+          }
+        });
+      }
+    };
+
+    /* =========================================================================
+       2. PROCEDURAL DEMO MAP GENERATOR ("Mansão Sombria - Demo")
+       ========================================================================= */
+    function createDemoScene() {
+      const W = 1440;
+      const H = 960;
+      const G = 60; // 24 x 16 grid cells
+
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const c = off.getContext('2d');
+
+      // 1. Base exterior dark stone / courtyard ground
+      c.fillStyle = '#181e27';
+      c.fillRect(0, 0, W, H);
+
+      // Subtle grass/moss borders on outer edge
+      c.fillStyle = '#141f1c';
+      c.fillRect(0, 0, W, 120);
+      c.fillRect(0, H - 120, W, 120);
+      c.fillRect(0, 0, 120, H);
+      c.fillRect(W - 120, 0, 120, H);
+
+      // Courtyard cobblestone pattern (left side: x 120..480, y 120..840)
+      for (let y = 120; y < 840; y += 30) {
+        for (let x = 120; x < 480; x += 30) {
+          const shade = 36 + ((x * 13 + y * 29) % 14);
+          c.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 10})`;
+          c.fillRect(x + 1, y + 1, 28, 28);
+        }
+      }
+      // Stone path to main entrance
+      c.fillStyle = '#333c4a';
+      c.fillRect(120, 420, 360, 120);
+      for (let x = 120; x < 480; x += 60) {
+        c.strokeStyle = 'rgba(15,23,42,0.55)';
+        c.lineWidth = 2;
+        c.strokeRect(x + 2, 422, 56, 56);
+        c.strokeRect(x + 2, 482, 56, 56);
+      }
+
+      // 2. Interior Manor Floors (x 480..1320, y 120..840)
+      // Main Hall (x 480..960, y 120..840) — dark oak planks
+      c.fillStyle = '#2d221b';
+      c.fillRect(480, 120, 480, 720);
+      for (let y = 120; y < 840; y += 20) {
+        c.fillStyle = y % 40 === 0 ? 'rgba(255,220,180,0.035)' : 'rgba(0,0,0,0.08)';
+        c.fillRect(480, y, 480, 19);
+        c.strokeStyle = 'rgba(0,0,0,0.28)';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(480, y);
+        c.lineTo(960, y);
+        c.stroke();
+      }
+
+      // Red Grand Carpet in Main Hall
+      c.fillStyle = '#5c1822';
+      c.fillRect(500, 435, 440, 90);
+      c.strokeStyle = '#c58f38';
+      c.lineWidth = 3;
+      c.strokeRect(508, 443, 424, 74);
+
+      // North-East Chamber (Ritual Study, x 960..1320, y 120..480) — checkered marble
+      for (let y = 120; y < 480; y += 60) {
+        for (let x = 960; x < 1320; x += 60) {
+          const even = ((x / 60) + (y / 60)) % 2 === 0;
+          c.fillStyle = even ? '#2c313b' : '#20242d';
+          c.fillRect(x, y, 60, 60);
+        }
+      }
+
+      // Arcane circle inside the Study
+      c.save();
+      c.strokeStyle = 'rgba(239, 68, 68, 0.35)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(1140, 300, 72, 0, Math.PI * 2);
+      c.stroke();
+      c.beginPath();
+      c.arc(1140, 300, 56, 0, Math.PI * 2);
+      c.stroke();
+      c.restore();
+
+      // South-East Chamber (Guard Barracks / Armory, x 960..1320, y 480..840) — slate flagstones
+      for (let y = 480; y < 840; y += 60) {
+        for (let x = 960; x < 1320; x += 60) {
+          const v = 32 + ((x * 7 + y * 11) % 10);
+          c.fillStyle = `rgb(${v}, ${v + 5}, ${v + 12})`;
+          c.fillRect(x + 1, y + 1, 58, 58);
+        }
+      }
+
+      // 3. Props & Furniture
+      // Courtyard bushes
+      const drawBush = (bx, by, r) => {
+        c.fillStyle = '#1b3526';
+        c.beginPath(); c.arc(bx, by, r, 0, Math.PI * 2); c.fill();
+        c.fillStyle = '#254a34';
+        c.beginPath(); c.arc(bx - r * 0.25, by - r * 0.2, r * 0.65, 0, Math.PI * 2); c.fill();
+      };
+      drawBush(190, 210, 36);
+      drawBush(240, 190, 28);
+      drawBush(190, 740, 38);
+      drawBush(255, 765, 26);
+
+      // Dining / Council Table in Main Hall (North area)
+      c.fillStyle = 'rgba(0,0,0,0.45)';
+      c.fillRect(626, 206, 200, 80);
+      c.fillStyle = '#4a3222';
+      c.fillRect(620, 200, 200, 80);
+      c.strokeStyle = '#2b1b12';
+      c.lineWidth = 3;
+      c.strokeRect(620, 200, 200, 80);
+
+      // Bookshelves in Study
+      c.fillStyle = '#3b2416';
+      c.fillRect(1020, 134, 240, 30);
+      c.strokeStyle = '#1e120b';
+      c.strokeRect(1020, 134, 240, 30);
+
+      // Crates in Armory
+      const drawCrate = (cx, cy, s) => {
+        c.fillStyle = '#523a24';
+        c.fillRect(cx, cy, s, s);
+        c.strokeStyle = '#291c10';
+        c.lineWidth = 2;
+        c.strokeRect(cx, cy, s, s);
+        c.beginPath();
+        c.moveTo(cx, cy); c.lineTo(cx + s, cy + s);
+        c.moveTo(cx + s, cy); c.lineTo(cx, cy + s);
+        c.stroke();
+      };
+      drawCrate(1235, 745, 50);
+      drawCrate(1175, 765, 42);
+      drawCrate(1242, 690, 40);
+
+      // 4. Drawn Masonry Walls (visual representation matching vector walls below)
+      const drawWallRect = (x, y, w, h) => {
+        c.fillStyle = 'rgba(0,0,0,0.45)';
+        c.fillRect(x + 5, y + 5, w, h);
+        c.fillStyle = '#475569';
+        c.fillRect(x, y, w, h);
+        c.strokeStyle = '#1e293b';
+        c.lineWidth = 2;
+        c.strokeRect(x, y, w, h);
+      };
+
+      const T = 16; // Wall thickness visual
+      // Outer Manor perimeter
+      drawWallRect(480 - T/2, 120 - T/2, 840 + T, T); // Top
+      drawWallRect(480 - T/2, 840 - T/2, 840 + T, T); // Bottom
+      drawWallRect(1320 - T/2, 120 - T/2, T, 720 + T); // Right
+      // Left wall with Main Entrance gap (y 420..540)
+      drawWallRect(480 - T/2, 120 - T/2, T, 300 + T/2);
+      drawWallRect(480 - T/2, 540, T, 300 + T/2);
+
+      // Interior Vertical Divider at x = 960
+      // Gap for Closed Door into Study: y 240..360
+      // Gap for Open Archway into Barracks: y 600..720
+      drawWallRect(960 - T/2, 120, T, 120);
+      drawWallRect(960 - T/2, 360, T, 240);
+      drawWallRect(960 - T/2, 720, T, 120);
+
+      // Interior Horizontal Divider between Study and Barracks (y = 480, x 960..1320)
+      drawWallRect(960, 480 - T/2, 360, T);
+
+      // Central Stone Pillar in Main Hall (blocks enemy guard's vision cone dramatically!)
+      drawWallRect(720 - 30, 540 - 30, 60, 60);
+      // Second Pillar in Main Hall (North-West)
+      drawWallRect(600 - 24, 330 - 24, 48, 48);
+
+      // Ambient Map Vignette
+      const vig = c.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, W * 0.72);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(5,8,14,0.45)');
+      c.fillStyle = vig;
+      c.fillRect(0, 0, W, H);
+
+      // Vector walls & doors aligned strictly to the masonry
+      const walls = [
+        // Outer Manor
+        { id: uid(), x1: 480, y1: 120, x2: 1320, y2: 120, type: 'wall', open: false },
+        { id: uid(), x1: 1320, y1: 120, x2: 1320, y2: 840, type: 'wall', open: false },
+        { id: uid(), x1: 1320, y1: 840, x2: 480, y2: 840, type: 'wall', open: false },
+        { id: uid(), x1: 480, y1: 120, x2: 480, y2: 420, type: 'wall', open: false },
+        { id: uid(), x1: 480, y1: 540, x2: 480, y2: 840, type: 'wall', open: false },
+
+        // Main Entrance Door (OPEN by default so players peek inside)
+        { id: uid(), x1: 480, y1: 420, x2: 480, y2: 540, type: 'door', open: true },
+
+        // Divider between Main Hall and East Wing
+        { id: uid(), x1: 960, y1: 120, x2: 960, y2: 240, type: 'wall', open: false },
+        // Ritual Study Door (CLOSED by default — hides the Cultist!)
+        { id: uid(), x1: 960, y1: 240, x2: 960, y2: 360, type: 'door', open: false },
+        { id: uid(), x1: 960, y1: 360, x2: 960, y2: 600, type: 'wall', open: false },
+        { id: uid(), x1: 960, y1: 720, x2: 960, y2: 840, type: 'wall', open: false },
+
+        // Horizontal wall between Study and Barracks
+        { id: uid(), x1: 960, y1: 480, x2: 1320, y2: 480, type: 'wall', open: false },
+
+        // Central Stone Pillar (x 690..750, y 510..570)
+        { id: uid(), x1: 690, y1: 510, x2: 750, y2: 510, type: 'wall', open: false },
+        { id: uid(), x1: 750, y1: 510, x2: 750, y2: 570, type: 'wall', open: false },
+        { id: uid(), x1: 750, y1: 570, x2: 690, y2: 570, type: 'wall', open: false },
+        { id: uid(), x1: 690, y1: 570, x2: 690, y2: 510, type: 'wall', open: false },
+
+        // Second Pillar (x 576..624, y 306..354)
+        { id: uid(), x1: 576, y1: 306, x2: 624, y2: 306, type: 'wall', open: false },
+        { id: uid(), x1: 624, y1: 306, x2: 624, y2: 354, type: 'wall', open: false },
+        { id: uid(), x1: 624, y1: 354, x2: 576, y2: 354, type: 'wall', open: false },
+        { id: uid(), x1: 576, y1: 354, x2: 576, y2: 306, type: 'wall', open: false },
+      ];
+
+      const tokens = [
+        {
+          id: uid(),
+          name: 'Elena (Investigadora)',
+          type: 'ally',
+          x: 330,
+          y: 450,
+          size: 1,
+          color: '#10b981',
+          image: null,
+          hp: 26,
+          maxHp: 26,
+          visionRange: 10.5,
+          visionAngle: 360,
+          rotation: 0,
+          hidden: false,
+          coneColor: '#10b981',
+          showConeToPlayers: true,
+        },
+        {
+          id: uid(),
+          name: 'Marcus (Lanterna)',
+          type: 'ally',
+          x: 420,
+          y: 510,
+          size: 1,
+          color: '#06b6d4',
+          image: null,
+          hp: 34,
+          maxHp: 34,
+          visionRange: 15,
+          visionAngle: 75,
+          rotation: 350,
+          hidden: false,
+          coneColor: '#06b6d4',
+          showConeToPlayers: true,
+        },
+        {
+          id: uid(),
+          name: 'Guarda da Patrulha',
+          type: 'enemy',
+          x: 840,
+          y: 640,
+          size: 1,
+          color: '#ef4444',
+          image: null,
+          hp: 22,
+          maxHp: 22,
+          visionRange: 10.5,
+          visionAngle: 65,
+          rotation: 215,
+          hidden: false,
+          coneColor: '#ef4444',
+          showConeToPlayers: true,
+        },
+        {
+          id: uid(),
+          name: 'Cultista Oculto',
+          type: 'enemy',
+          x: 1140,
+          y: 300,
+          size: 1,
+          color: '#dc2626',
+          image: null,
+          hp: 30,
+          maxHp: 30,
+          visionRange: 9,
+          visionAngle: 70,
+          rotation: 180,
+          hidden: false,
+          coneColor: '#f97316',
+          showConeToPlayers: true,
+        },
+        {
+          id: uid(),
+          name: 'Tocha da Entrada',
+          type: 'light',
+          x: 450,
+          y: 390,
+          size: 0.5,
+          color: '#f59e0b',
+          image: null,
+          hp: 0,
+          maxHp: 0,
+          visionRange: 4.5,
+          visionAngle: 360,
+          rotation: 0,
+          hidden: false,
+          coneColor: '#f59e0b',
+          showConeToPlayers: true,
+        },
+      ];
+
+      return {
+        id: uid(),
+        name: 'Mansão Sombria (Demo)',
+        mapImage: off.toDataURL('image/png'),
+        mapWidth: W,
+        mapHeight: H,
+        grid: {
+          enabled: true,
+          size: G,
+          metersPerCell: 1.5,
+          opacity: 0.22,
+          snap: false,
+        },
+        fog: {
+          enabled: true,
+          gmOpacity: 0.55,
+          explorationMemory: true,
+          hideEnemiesOutOfSight: true,
+          visionMode: 'all',
+        },
+        walls,
+        tokens,
+        exploredDataUrl: null,
+      };
+    }
+
+    function createBlankScene(name) {
+      const W = 1200;
+      const H = 840;
+      const off = document.createElement('canvas');
+      off.width = W;
+      off.height = H;
+      const c = off.getContext('2d');
+      c.fillStyle = '#151c28';
+      c.fillRect(0, 0, W, H);
+      c.strokeStyle = 'rgba(148,163,184,0.08)';
+      c.lineWidth = 1;
+      for (let x = 0; x <= W; x += 60) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); }
+      for (let y = 0; y <= H; y += 60) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+
+      return {
+        id: uid(),
+        name: name || 'Nova Cena',
+        mapImage: off.toDataURL('image/png'),
+        mapWidth: W,
+        mapHeight: H,
+        grid: { enabled: true, size: 60, metersPerCell: 1.5, opacity: 0.25, snap: false },
+        fog: { enabled: true, gmOpacity: 0.55, explorationMemory: true, hideEnemiesOutOfSight: true, visionMode: 'all' },
+        walls: [],
+        tokens: [],
+        exploredDataUrl: null,
+      };
+    }
+
+    /* =========================================================================
+       3. APPLICATION STATE & RUNTIME CACHES
+       ========================================================================= */
+    const urlParams = new URLSearchParams(window.location.search);
+    const isPopupPlayerMode = urlParams.get('mode') === 'player';
+
+    const state = {
+      scenes: [],
+      activeSceneId: null,
+      mode: isPopupPlayerMode ? 'player' : 'gm',
+      isPopupPlayer: isPopupPlayerMode,
+      syncCamera: true,
+      tool: 'select',
+      selectedTokenId: null,
+      rightPanelOpen: true,
+      rightTab: 'tokens',
+      camera: { x: 0, y: 0, zoom: 1 },
+    };
+
+    // Runtime visual caches (non-serialized)
+    const imageCache = new Map(); // dataUrl -> HTMLImageElement
+    const exploredCanvases = new Map(); // sceneId -> HTMLCanvasElement
+    const fogCanvas = document.createElement('canvas');
+    const fogCtx = fogCanvas.getContext('2d');
+
+    // Interactive state
+    const interaction = {
+      mouseScreen: { x: 0, y: 0 },
+      mouseWorld: { x: 0, y: 0 },
+      spacePressed: false,
+      shiftPressed: false,
+      panning: false,
+      panStart: { x: 0, y: 0 },
+      camStart: { x: 0, y: 0 },
+      draggingToken: null, // { id, offsetX, offsetY }
+      rotatingToken: null, // { id }
+      wallChain: [], // [{x, y}]
+      doorStart: null, // {x, y}
+      snapVertex: null, // {x, y}
+      hoveredWallId: null,
+      ruler: null, // { start: {x,y}, end: {x,y} }
+      pings: [], // [{ x, y, startTime, color }]
+      touches: new Map(),
+      pinchDist: 0,
+    };
+
+    const canvas = document.getElementById('vtt-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function getActiveScene() {
+      return state.scenes.find((s) => s.id === state.activeSceneId) || state.scenes[0] || null;
+    }
+
+    function getImage(src) {
+      if (!src) return null;
+      if (imageCache.has(src)) return imageCache.get(src);
+      const img = new Image();
+      img.src = src;
+      imageCache.set(src, img);
+      return img;
+    }
+
+    function getExploredCanvas(scene) {
+      if (!scene) return null;
+      let ec = exploredCanvases.get(scene.id);
+      if (!ec || ec.width !== scene.mapWidth || ec.height !== scene.mapHeight) {
+        ec = document.createElement('canvas');
+        ec.width = scene.mapWidth;
+        ec.height = scene.mapHeight;
+        exploredCanvases.set(scene.id, ec);
+        if (scene.exploredDataUrl) {
+          const img = new Image();
+          img.onload = () => {
+            ec.getContext('2d').drawImage(img, 0, 0, ec.width, ec.height);
+          };
+          img.src = scene.exploredDataUrl;
+        }
+      }
+      return ec;
+    }
+
+    function clearExploration(scene) {
+      if (!scene) return;
+      const ec = getExploredCanvas(scene);
+      ec.getContext('2d').clearRect(0, 0, ec.width, ec.height);
+      scene.exploredDataUrl = null;
+      scheduleSave();
+      broadcastSync('CLEAR_EXPLORATION', { sceneId: scene.id });
+    }
+
+    /* =========================================================================
+       4. 2D RAYCASTING & LINE-OF-SIGHT ENGINE
+       ========================================================================= */
+    function getBlockingSegments(scene, ox, oy, radius) {
+      const segs = [];
+      const pad = radius + 60;
+      const minX = ox - pad, maxX = ox + pad;
+      const minY = oy - pad, maxY = oy + pad;
+
+      // Bounding box around vision origin so every ray terminates cleanly
+      segs.push(
+        { x1: minX, y1: minY, x2: maxX, y2: minY },
+        { x1: maxX, y1: minY, x2: maxX, y2: maxY },
+        { x1: maxX, y1: maxY, x2: minX, y2: maxY },
+        { x1: minX, y1: maxY, x2: minX, y2: minY }
+      );
+
+      for (let i = 0; i < scene.walls.length; i++) {
+        const w = scene.walls[i];
+        if (w.type === 'door' && w.open) continue;
+        // Quick AABB cull
+        if (Math.max(w.x1, w.x2) < minX || Math.min(w.x1, w.x2) > maxX) continue;
+        if (Math.max(w.y1, w.y2) < minY || Math.min(w.y1, w.y2) > maxY) continue;
+        segs.push(w);
+      }
+      return segs;
+    }
+
+    function castSingleRay(ox, oy, dx, dy, segments) {
+      let closestT = Infinity;
+      let hitX = ox + dx * 10000;
+      let hitY = oy + dy * 10000;
+
+      for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        const sx = s.x2 - s.x1;
+        const sy = s.y2 - s.y1;
+        const det = dx * sy - dy * sx;
+        if (Math.abs(det) < 1e-9) continue;
+
+        const qpx = s.x1 - ox;
+        const qpy = s.y1 - oy;
+        const t = (qpx * sy - qpy * sx) / det;
+        if (t < 0 || t >= closestT) continue;
+
+        const u = (qpx * dy - qpy * dx) / det;
+        if (u >= -1e-6 && u <= 1 + 1e-6) {
+          closestT = t;
+          hitX = ox + dx * t;
+          hitY = oy + dy * t;
+        }
+      }
+      return { x: hitX, y: hitY, t: closestT };
+    }
+
+    function normalizeAngleDiff(a, center) {
+      let diff = a - center;
+      while (diff <= -Math.PI) diff += Math.PI * 2;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      return diff;
+    }
+
+    /**
+     * Computes an exact 2D raycast visibility polygon for a token.
+     * Supports both 360° vision and directional cones (20°..360°).
+     */
+    function computeVisibilityPolygon(scene, ox, oy, rangePx, angleDeg, rotationDeg) {
+      if (rangePx <= 1) return [];
+      const segments = getBlockingSegments(scene, ox, oy, rangePx);
+      const isCone = angleDeg < 359.5;
+      const rotRad = degToRad(rotationDeg);
+      const halfCone = degToRad(angleDeg / 2);
+
+      // Collect unique candidate angles
+      const angles = [];
+      const eps = 0.00018;
+
+      if (isCone) {
+        // Cone boundary angles + smooth arc samples
+        const steps = Math.max(8, Math.ceil(angleDeg / 8));
+        for (let i = 0; i <= steps; i++) {
+          const rel = -halfCone + (i / steps) * (halfCone * 2);
+          angles.push(rel);
+        }
+        // Wall vertices strictly inside cone
+        for (let i = 0; i < segments.length; i++) {
+          const s = segments[i];
+          const pts = [[s.x1, s.y1], [s.x2, s.y2]];
+          for (let p = 0; p < 2; p++) {
+            const ang = Math.atan2(pts[p][1] - oy, pts[p][0] - ox);
+            const rel = normalizeAngleDiff(ang, rotRad);
+            if (rel > -halfCone + eps && rel < halfCone - eps) {
+              angles.push(rel - eps, rel, rel + eps);
+            }
+          }
+        }
+        angles.sort((a, b) => a - b);
+
+        const poly = [{ x: ox, y: oy }];
+        for (let i = 0; i < angles.length; i++) {
+          const worldAng = rotRad + angles[i];
+          const hit = castSingleRay(ox, oy, Math.cos(worldAng), Math.sin(worldAng), segments);
+          poly.push({ x: hit.x, y: hit.y });
+        }
+        return poly;
+      } else {
+        // 360 degree visibility
+        for (let i = 0; i < 16; i++) {
+          angles.push(-Math.PI + (i / 16) * Math.PI * 2);
+        }
+        for (let i = 0; i < segments.length; i++) {
+          const s = segments[i];
+          const a1 = Math.atan2(s.y1 - oy, s.x1 - ox);
+          const a2 = Math.atan2(s.y2 - oy, s.x2 - ox);
+          angles.push(a1 - eps, a1, a1 + eps, a2 - eps, a2, a2 + eps);
+        }
+        angles.sort((a, b) => a - b);
+
+        const poly = [];
+        for (let i = 0; i < angles.length; i++) {
+          const ang = angles[i];
+          const hit = castSingleRay(ox, oy, Math.cos(ang), Math.sin(ang), segments);
+          poly.push({ x: hit.x, y: hit.y });
+        }
+        return poly;
+      }
+    }
+
+    /**
+     * Exact Line-of-Sight check: can viewer see point (tx, ty)?
+     */
+    function hasLineOfSight(scene, viewer, tx, ty, targetRadius = 0) {
+      const pxPerMeter = scene.grid.size / scene.grid.metersPerCell;
+      const rangePx = viewer.visionRange * pxPerMeter;
+      if (rangePx <= 1) return false;
+
+      const d = dist2D(viewer.x, viewer.y, tx, ty);
+      if (d > rangePx + targetRadius * 0.65) return false;
+
+      // Test center + 4 rim offsets so partially peeking tokens are detected fairly
+      const samplePts = [[tx, ty]];
+      if (targetRadius > 4) {
+        const r = targetRadius * 0.55;
+        samplePts.push([tx + r, ty], [tx - r, ty], [tx, ty + r], [tx, ty - r]);
+      }
+
+      const isCone = viewer.visionAngle < 359.5;
+      const rotRad = degToRad(viewer.rotation);
+      const halfCone = degToRad(viewer.visionAngle / 2);
+
+      for (let p = 0; p < samplePts.length; p++) {
+        const [px, py] = samplePts[p];
+        const distPt = dist2D(viewer.x, viewer.y, px, py);
+        if (distPt > rangePx + 2) continue;
+
+        if (isCone) {
+          const ang = Math.atan2(py - viewer.y, px - viewer.x);
+          if (Math.abs(normalizeAngleDiff(ang, rotRad)) > halfCone + 0.03) continue;
+        }
+
+        const dx = (px - viewer.x) / (distPt || 1);
+        const dy = (py - viewer.y) / (distPt || 1);
+
+        let blocked = false;
+        for (let i = 0; i < scene.walls.length; i++) {
+          const w = scene.walls[i];
+          if (w.type === 'door' && w.open) continue;
+          const sx = w.x2 - w.x1;
+          const sy = w.y2 - w.y1;
+          const det = dx * sy - dy * sx;
+          if (Math.abs(det) < 1e-9) continue;
+          const qpx = w.x1 - viewer.x;
+          const qpy = w.y1 - viewer.y;
+          const t = (qpx * sy - qpy * sx) / det;
+          if (t > 1 && t < distPt - 2) {
+            const u = (qpx * dy - qpy * dx) / det;
+            if (u >= 0 && u <= 1) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (!blocked) return true;
+      }
+      return false;
+    }
+
+    function getActiveAllyVisionSources(scene) {
+      const sources = [];
+      for (const t of scene.tokens) {
+        if (t.hidden && state.mode === 'player') continue;
+        if (t.type === 'light' && t.visionRange > 0) {
+          sources.push(t);
+        } else if (t.type === 'ally' && t.visionRange > 0) {
+          if (scene.fog.visionMode === 'selected' && state.selectedTokenId) {
+            const sel = scene.tokens.find((x) => x.id === state.selectedTokenId);
+            if (sel && sel.type === 'ally') {
+              if (t.id === sel.id) sources.push(t);
+            } else {
+              sources.push(t);
+            }
+          } else {
+            sources.push(t);
+          }
+        }
+      }
+      return sources;
+    }
+
+    function isEnemyVisibleToParty(scene, enemy, allySources) {
+      if (!scene.fog.enabled || !scene.fog.hideEnemiesOutOfSight) return true;
+      const radius = (scene.grid.size * enemy.size) / 2;
+      for (let i = 0; i < allySources.length; i++) {
+        if (hasLineOfSight(scene, allySources[i], enemy.x, enemy.y, radius)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /* =========================================================================
+       5. COORDINATE TRANSFORMS & HIT TESTING
+       ========================================================================= */
+    function screenToWorld(sx, sy) {
+      return {
+        x: (sx - state.camera.x) / state.camera.zoom,
+        y: (sy - state.camera.y) / state.camera.zoom,
+      };
+    }
+
+    function worldToScreen(wx, wy) {
+      return {
+        x: wx * state.camera.zoom + state.camera.x,
+        y: wy * state.camera.zoom + state.camera.y,
+      };
+    }
+
+    function distPointToSegment(px, py, x1, y1, x2, y2) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq === 0) return dist2D(px, py, x1, y1);
+      let t = ((px - x1) * dx + (py - y1) * dy) / lenSq;
+      t = clamp(t, 0, 1);
+      return dist2D(px, py, x1 + t * dx, y1 + t * dy);
+    }
+
+    function findNearestVertex(scene, wx, wy) {
+      const threshold = 16 / state.camera.zoom;
+      let best = null;
+      let bestD = threshold;
+      for (const w of scene.walls) {
+        for (const [vx, vy] of [[w.x1, w.y1], [w.x2, w.y2]]) {
+          const d = dist2D(wx, wy, vx, vy);
+          if (d < bestD) {
+            bestD = d;
+            best = { x: vx, y: vy };
+          }
+        }
+      }
+      // Also snap to first vertex of active chain to close loops cleanly
+      for (const pt of interaction.wallChain) {
+        const d = dist2D(wx, wy, pt.x, pt.y);
+        if (d < bestD) {
+          bestD = d;
+          best = { x: pt.x, y: pt.y };
+        }
+      }
+      return best;
+    }
+
+    function findWallAt(scene, wx, wy, onlyDoors = false) {
+      const threshold = 12 / state.camera.zoom;
+      let best = null;
+      let bestD = threshold;
+      for (const w of scene.walls) {
+        if (onlyDoors && w.type !== 'door') continue;
+        const d = distPointToSegment(wx, wy, w.x1, w.y1, w.x2, w.y2);
+        if (d < bestD) {
+          bestD = d;
+          best = w;
+        }
+      }
+      return best;
+    }
+
+    function getTokenRotationHandlePos(scene, token) {
+      const r = (scene.grid.size * token.size) / 2;
+      const handleDist = r + Math.max(18, 22 / state.camera.zoom);
+      const rad = degToRad(token.rotation);
+      return {
+        x: token.x + Math.cos(rad) * handleDist,
+        y: token.y + Math.sin(rad) * handleDist,
+      };
+    }
+
+    function findTokenAt(scene, wx, wy) {
+      // Iterate reverse so top-most token wins
+      for (let i = scene.tokens.length - 1; i >= 0; i--) {
+        const t = scene.tokens[i];
+        const r = Math.max(14, (scene.grid.size * t.size) / 2);
+        if (dist2D(wx, wy, t.x, t.y) <= r) return t;
+      }
+      return null;
+    }
+
+    function resetCameraToMap() {
+      const scene = getActiveScene();
+      if (!scene) return;
+      const pad = state.mode === 'gm' && state.rightPanelOpen ? 360 : 60;
+      const availW = Math.max(300, canvas.clientWidth - (state.mode === 'gm' && state.rightPanelOpen ? 350 : 40));
+      const availH = Math.max(200, canvas.clientHeight - 80);
+      const zoom = clamp(Math.min(availW / scene.mapWidth, availH / scene.mapHeight) * 0.94, 0.25, 2.5);
+      const centerOffsetX = state.mode === 'gm' && state.rightPanelOpen ? -160 : 0;
+      state.camera.zoom = zoom;
+      state.camera.x = (canvas.clientWidth + centerOffsetX - scene.mapWidth * zoom) / 2;
+      state.camera.y = (canvas.clientHeight - scene.mapHeight * zoom) / 2 + 12;
+      broadcastCameraIfSynced();
+    }
+
+    /* =========================================================================
+       6. CANVAS RENDERING LOOP (60 FPS)
+       ========================================================================= */
+    function drawPolygonPath(context, poly) {
+      if (!poly || poly.length < 3) return;
+      context.beginPath();
+      context.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) {
+        context.lineTo(poly[i].x, poly[i].y);
+      }
+      context.closePath();
+    }
+
+    function drawEnemyCones(scene, targetCtx, allySources) {
+      const pxPerMeter = scene.grid.size / scene.grid.metersPerCell;
+      for (const t of scene.tokens) {
+        if (t.type !== 'enemy' || t.visionRange <= 0) continue;
+        if (state.mode === 'player') {
+          if (t.hidden || !t.showConeToPlayers) continue;
+        }
+
+        const rangePx = t.visionRange * pxPerMeter;
+        const poly = computeVisibilityPolygon(scene, t.x, t.y, rangePx, t.visionAngle, t.rotation);
+        if (poly.length < 3) continue;
+
+        const baseColor = t.coneColor || '#ef4444';
+        targetCtx.save();
+        drawPolygonPath(targetCtx, poly);
+        targetCtx.clip();
+
+        // Clip to circular range
+        targetCtx.beginPath();
+        targetCtx.arc(t.x, t.y, rangePx, 0, Math.PI * 2);
+        targetCtx.clip();
+
+        const grad = targetCtx.createRadialGradient(t.x, t.y, 4, t.x, t.y, rangePx);
+        grad.addColorStop(0, hexToRgba(baseColor, 0.42));
+        grad.addColorStop(0.7, hexToRgba(baseColor, 0.22));
+        grad.addColorStop(1, hexToRgba(baseColor, 0.04));
+
+        targetCtx.fillStyle = grad;
+        targetCtx.fillRect(t.x - rangePx, t.y - rangePx, rangePx * 2, rangePx * 2);
+
+        // Crisp outer arc / cone stroke
+        targetCtx.strokeStyle = hexToRgba(baseColor, 0.65);
+        targetCtx.lineWidth = 1.8;
+        if (t.visionAngle < 359.5) {
+          const rot = degToRad(t.rotation);
+          const half = degToRad(t.visionAngle / 2);
+          targetCtx.beginPath();
+          targetCtx.moveTo(t.x, t.y);
+          targetCtx.arc(t.x, t.y, rangePx - 1, rot - half, rot + half);
+          targetCtx.closePath();
+          targetCtx.stroke();
+        } else {
+          targetCtx.beginPath();
+          targetCtx.arc(t.x, t.y, rangePx - 1, 0, Math.PI * 2);
+          targetCtx.stroke();
+        }
+        targetCtx.restore();
+      }
+    }
+
+    function hexToRgba(hex, alpha) {
+      const h = (hex || '#ef4444').replace('#', '');
+      const full = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+      const num = parseInt(full, 16);
+      const r = (num >> 16) & 255;
+      const g = (num >> 8) & 255;
+      const b = num & 255;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function renderFogLayer(scene, allySources) {
+      if (!scene.fog.enabled) return;
+
+      if (fogCanvas.width !== scene.mapWidth || fogCanvas.height !== scene.mapHeight) {
+        fogCanvas.width = scene.mapWidth;
+        fogCanvas.height = scene.mapHeight;
+      }
+
+      const pxPerMeter = scene.grid.size / scene.grid.metersPerCell;
+      const ec = getExploredCanvas(scene);
+      const eCtx = ec.getContext('2d');
+
+      // Compute visibility polygons for all active ally/light sources
+      const visData = allySources.map((src) => {
+        const rangePx = src.visionRange * pxPerMeter;
+        const poly = computeVisibilityPolygon(scene, src.x, src.y, rangePx, src.visionAngle, src.rotation);
+        return { src, rangePx, poly };
+      });
+
+      // Update exploration memory canvas
+      if (scene.fog.explorationMemory) {
+        eCtx.save();
+        eCtx.globalCompositeOperation = 'source-over';
+        for (const v of visData) {
+          if (v.poly.length < 3) continue;
+          eCtx.save();
+          drawPolygonPath(eCtx, v.poly);
+          eCtx.clip();
+          const g = eCtx.createRadialGradient(v.src.x, v.src.y, 0, v.src.x, v.src.y, v.rangePx);
+          g.addColorStop(0, 'rgba(255,255,255,1)');
+          g.addColorStop(0.84, 'rgba(255,255,255,1)');
+          g.addColorStop(1, 'rgba(255,255,255,0)');
+          eCtx.fillStyle = g;
+          eCtx.beginPath();
+          eCtx.arc(v.src.x, v.src.y, v.rangePx, 0, Math.PI * 2);
+          eCtx.fill();
+          eCtx.restore();
+        }
+        eCtx.restore();
+      }
+
+      // Build current frame Fog of War mask
+      fogCtx.save();
+      fogCtx.globalCompositeOperation = 'source-over';
+      fogCtx.globalAlpha = 1;
+      fogCtx.fillStyle = '#000000';
+      fogCtx.fillRect(0, 0, fogCanvas.width, fogCanvas.height);
+
+      // Cut semi-lit explored areas
+      if (scene.fog.explorationMemory) {
+        fogCtx.globalCompositeOperation = 'destination-out';
+        fogCtx.globalAlpha = 0.44;
+        fogCtx.drawImage(ec, 0, 0);
+      }
+
+      // Cut currently visible areas with soft radial lighting falloff
+      fogCtx.globalCompositeOperation = 'destination-out';
+      fogCtx.globalAlpha = 1;
+      for (const v of visData) {
+        if (v.poly.length < 3) continue;
+        fogCtx.save();
+        drawPolygonPath(fogCtx, v.poly);
+        fogCtx.clip();
+        const g = fogCtx.createRadialGradient(v.src.x, v.src.y, 0, v.src.x, v.src.y, v.rangePx);
+        g.addColorStop(0, 'rgba(0,0,0,1)');
+        g.addColorStop(0.8, 'rgba(0,0,0,0.98)');
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        fogCtx.fillStyle = g;
+        fogCtx.beginPath();
+        fogCtx.arc(v.src.x, v.src.y, v.rangePx, 0, Math.PI * 2);
+        fogCtx.fill();
+        fogCtx.restore();
+      }
+      fogCtx.restore();
+
+      // Composite fog canvas onto main viewport
+      ctx.save();
+      ctx.globalAlpha = state.mode === 'player' ? 1.0 : scene.fog.gmOpacity;
+      ctx.drawImage(fogCanvas, 0, 0);
+      ctx.restore();
+
+      // Subtle warm glow tint for Light sources
+      for (const v of visData) {
+        if (v.src.type !== 'light' || v.poly.length < 3) continue;
+        ctx.save();
+        drawPolygonPath(ctx, v.poly);
+        ctx.clip();
+        const glow = ctx.createRadialGradient(v.src.x, v.src.y, 2, v.src.x, v.src.y, v.rangePx);
+        glow.addColorStop(0, hexToRgba(v.src.color || '#f59e0b', 0.2));
+        glow.addColorStop(1, 'rgba(245,158,11,0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(v.src.x, v.src.y, v.rangePx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawGrid(scene) {
+      if (!scene.grid.enabled) return;
+      const step = Math.max(16, scene.grid.size);
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 232, 240, ${scene.grid.opacity})`;
+      ctx.lineWidth = 1 / state.camera.zoom;
+      ctx.beginPath();
+      for (let x = 0; x <= scene.mapWidth; x += step) {
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, scene.mapHeight);
+      }
+      for (let y = 0; y <= scene.mapHeight; y += step) {
+        ctx.moveTo(0, y);
+        ctx.lineTo(scene.mapWidth, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawTokens(scene, allySources) {
+      for (const t of scene.tokens) {
+        if (state.mode === 'player') {
+          if (t.hidden) continue;
+          if (t.type === 'enemy' && !isEnemyVisibleToParty(scene, t, allySources)) continue;
+          // In player mode, small ambient light nodes stay subtle
+          if (t.type === 'light') {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 6, 0, Math.PI * 2);
+            ctx.fillStyle = hexToRgba(t.color || '#f59e0b', 0.8);
+            ctx.shadowColor = t.color || '#f59e0b';
+            ctx.shadowBlur = 14;
+            ctx.fill();
+            ctx.restore();
+            continue;
+          }
+        }
+
+        const r = Math.max(12, (scene.grid.size * t.size) / 2);
+        const isSelected = state.mode === 'gm' && state.selectedTokenId === t.id;
+
+        ctx.save();
+        if (t.hidden && state.mode === 'gm') {
+          ctx.globalAlpha = 0.48;
+        }
+
+        // Selection outer halo
+        if (isSelected) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, r + 5 / state.camera.zoom, 0, Math.PI * 2);
+          ctx.strokeStyle = '#fbbf24';
+          ctx.lineWidth = 2.5 / state.camera.zoom;
+          ctx.shadowColor = '#f59e0b';
+          ctx.shadowBlur = 14;
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Token drop shadow
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 3;
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.restore();
+
+        // Avatar image or colored circle + initials
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, r - 1, 0, Math.PI * 2);
+        ctx.clip();
+
+        const img = t.image ? getImage(t.image) : null;
+        if (img && img.complete && img.naturalWidth > 0) {
+          const aspect = img.naturalWidth / img.naturalHeight;
+          let dw = r * 2, dh = r * 2;
+          if (aspect > 1) dw = dh * aspect;
+          else dh = dw / aspect;
+          ctx.drawImage(img, t.x - dw / 2, t.y - dh / 2, dw, dh);
+        } else {
+          const grad = ctx.createRadialGradient(t.x - r * 0.3, t.y - r * 0.3, r * 0.1, t.x, t.y, r);
+          grad.addColorStop(0, hexToRgba(t.color, 0.9));
+          grad.addColorStop(1, '#0f172a');
+          ctx.fillStyle = grad;
+          ctx.fillRect(t.x - r, t.y - r, r * 2, r * 2);
+
+          if (t.type === 'light') {
+            ctx.fillStyle = '#fef3c7';
+            ctx.font = `bold ${Math.round(r * 0.9)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('☀', t.x, t.y + 1);
+          } else {
+            const initials = (t.name || '?')
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((w) => w[0])
+              .join('')
+              .toUpperCase();
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `700 ${Math.max(10, Math.round(r * 0.68))}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(initials, t.x, t.y + 1);
+          }
+        }
+        ctx.restore();
+
+        // Crisp colored border ring
+        const ringColor = t.type === 'ally' ? (t.color || '#10b981') : t.type === 'enemy' ? (t.color || '#ef4444') : (t.color || '#f59e0b');
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, r, 0, Math.PI * 2);
+        ctx.strokeStyle = ringColor;
+        ctx.lineWidth = Math.max(2.5, 3 / state.camera.zoom);
+        ctx.stroke();
+
+        // Directional facing pointer on rim (for cones or enemies)
+        if (t.visionAngle < 359.5 || t.type === 'enemy') {
+          const rad = degToRad(t.rotation);
+          const tipX = t.x + Math.cos(rad) * (r + 7);
+          const tipY = t.y + Math.sin(rad) * (r + 7);
+          const leftX = t.x + Math.cos(rad - 0.28) * (r - 1);
+          const leftY = t.y + Math.sin(rad - 0.28) * (r - 1);
+          const rightX = t.x + Math.cos(rad + 0.28) * (r - 1);
+          const rightY = t.y + Math.sin(rad + 0.28) * (r - 1);
+          ctx.beginPath();
+          ctx.moveTo(tipX, tipY);
+          ctx.lineTo(leftX, leftY);
+          ctx.lineTo(rightX, rightY);
+          ctx.closePath();
+          ctx.fillStyle = ringColor;
+          ctx.fill();
+        }
+
+        // Draggable rotation handle when selected in GM mode
+        if (isSelected) {
+          const hp = getTokenRotationHandlePos(scene, t);
+          const rad = degToRad(t.rotation);
+          ctx.beginPath();
+          ctx.moveTo(t.x + Math.cos(rad) * r, t.y + Math.sin(rad) * r);
+          ctx.lineTo(hp.x, hp.y);
+          ctx.strokeStyle = 'rgba(251,191,36,0.75)';
+          ctx.lineWidth = 2 / state.camera.zoom;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(hp.x, hp.y, 7 / state.camera.zoom, 0, Math.PI * 2);
+          ctx.fillStyle = '#fbbf24';
+          ctx.fill();
+          ctx.strokeStyle = '#0b0f17';
+          ctx.lineWidth = 2 / state.camera.zoom;
+          ctx.stroke();
+        }
+
+        // Hidden badge in GM mode
+        if (t.hidden && state.mode === 'gm') {
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#0f172a';
+          ctx.beginPath();
+          ctx.arc(t.x + r * 0.72, t.y - r * 0.72, 9, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#f59e0b';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = '#fbbf24';
+          ctx.font = 'bold 10px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('∅', t.x + r * 0.72, t.y - r * 0.71);
+        }
+
+        // HP Bar (if maxHp > 0)
+        if (t.maxHp > 0) {
+          ctx.globalAlpha = 1;
+          const barW = Math.max(36, r * 1.9);
+          const barH = 5.5;
+          const bx = t.x - barW / 2;
+          const by = t.y + r + 5;
+          const pct = clamp(t.hp / t.maxHp, 0, 1);
+
+          ctx.fillStyle = 'rgba(11,15,23,0.88)';
+          ctx.beginPath();
+          ctx.roundRect(bx - 1, by - 1, barW + 2, barH + 2, 3);
+          ctx.fill();
+
+          ctx.fillStyle = pct > 0.5 ? '#10b981' : pct > 0.25 ? '#f59e0b' : '#ef4444';
+          if (pct > 0) {
+            ctx.beginPath();
+            ctx.roundRect(bx, by, barW * pct, barH, 2.5);
+            ctx.fill();
+          }
+        }
+
+        // Nameplate pill
+        if (t.name && (state.mode === 'gm' || t.type === 'ally')) {
+          ctx.globalAlpha = 1;
+          const fontSize = clamp(11 / Math.sqrt(state.camera.zoom), 9, 13);
+          ctx.font = `600 ${fontSize}px Inter, sans-serif`;
+          const textW = ctx.measureText(t.name).width;
+          const pillW = textW + 10;
+          const pillH = fontSize + 6;
+          const py = t.y + r + (t.maxHp > 0 ? 14 : 6);
+
+          ctx.fillStyle = 'rgba(11, 15, 23, 0.82)';
+          ctx.beginPath();
+          ctx.roundRect(t.x - pillW / 2, py, pillW, pillH, 4);
+          ctx.fill();
+
+          ctx.fillStyle = '#f1f5f9';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(t.name, t.x, py + pillH / 2 + 0.5);
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawWallsAndDoors(scene) {
+      if (state.mode === 'player') return;
+
+      for (const w of scene.walls) {
+        const isHovered = interaction.hoveredWallId === w.id;
+        const isEraseHover = isHovered && state.tool === 'erase';
+
+        ctx.save();
+        ctx.lineCap = 'round';
+
+        if (w.type === 'wall') {
+          // Dark outline
+          ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+          ctx.lineWidth = (isEraseHover ? 7 : 5) / state.camera.zoom;
+          ctx.beginPath();
+          ctx.moveTo(w.x1, w.y1);
+          ctx.lineTo(w.x2, w.y2);
+          ctx.stroke();
+
+          // Cyan/blue GM wall vector line
+          ctx.strokeStyle = isEraseHover ? '#ef4444' : '#38bdf8';
+          ctx.lineWidth = (isEraseHover ? 4 : 2.4) / state.camera.zoom;
+          ctx.beginPath();
+          ctx.moveTo(w.x1, w.y1);
+          ctx.lineTo(w.x2, w.y2);
+          ctx.stroke();
+
+          // Endpoints
+          ctx.fillStyle = isEraseHover ? '#fca5a5' : '#bae6fd';
+          const vr = 3.2 / state.camera.zoom;
+          ctx.beginPath(); ctx.arc(w.x1, w.y1, vr, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(w.x2, w.y2, vr, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // Interactive Door
+          const mx = (w.x1 + w.x2) / 2;
+          const my = (w.y1 + w.y2) / 2;
+
+          if (w.open) {
+            ctx.setLineDash([8 / state.camera.zoom, 6 / state.camera.zoom]);
+            ctx.strokeStyle = isEraseHover ? '#ef4444' : isHovered ? '#34d399' : 'rgba(16, 185, 129, 0.78)';
+            ctx.lineWidth = (isHovered ? 4.5 : 3.2) / state.camera.zoom;
+          } else {
+            ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+            ctx.lineWidth = 7.5 / state.camera.zoom;
+            ctx.beginPath(); ctx.moveTo(w.x1, w.y1); ctx.lineTo(w.x2, w.y2); ctx.stroke();
+
+            ctx.strokeStyle = isEraseHover ? '#ef4444' : isHovered ? '#fde047' : '#f59e0b';
+            ctx.lineWidth = (isHovered ? 5 : 4) / state.camera.zoom;
+          }
+          ctx.beginPath();
+          ctx.moveTo(w.x1, w.y1);
+          ctx.lineTo(w.x2, w.y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Door interactive badge in the center
+          const badgeR = (isHovered ? 12 : 10) / state.camera.zoom;
+          ctx.fillStyle = isEraseHover ? '#7f1d1d' : w.open ? '#064e3b' : '#451a03';
+          ctx.beginPath();
+          ctx.arc(mx, my, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = isEraseHover ? '#ef4444' : w.open ? '#10b981' : '#fbbf24';
+          ctx.lineWidth = 2 / state.camera.zoom;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${10 / state.camera.zoom}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(w.open ? '◯' : '■', mx, my + 0.5 / state.camera.zoom);
+        }
+        ctx.restore();
+      }
+
+      // Active wall polyline preview
+      if (state.tool === 'wall' && interaction.wallChain.length > 0) {
+        const target = getDrawTargetPoint(interaction.wallChain[interaction.wallChain.length - 1]);
+        ctx.save();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2.5 / state.camera.zoom;
+        ctx.setLineDash([6 / state.camera.zoom, 4 / state.camera.zoom]);
+        ctx.beginPath();
+        const last = interaction.wallChain[interaction.wallChain.length - 1];
+        ctx.moveTo(last.x, last.y);
+        ctx.lineTo(target.x, target.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Active door segment preview
+      if (state.tool === 'door' && interaction.doorStart) {
+        const target = getDrawTargetPoint(interaction.doorStart);
+        ctx.save();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 4 / state.camera.zoom;
+        ctx.setLineDash([7 / state.camera.zoom, 4 / state.camera.zoom]);
+        ctx.beginPath();
+        ctx.moveTo(interaction.doorStart.x, interaction.doorStart.y);
+        ctx.lineTo(target.x, target.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Vertex Snap Highlight Ring
+      if ((state.tool === 'wall' || state.tool === 'door') && interaction.snapVertex) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(interaction.snapVertex.x, interaction.snapVertex.y, 9 / state.camera.zoom, 0, Math.PI * 2);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.fillStyle = 'rgba(245,158,11,0.25)';
+        ctx.lineWidth = 2 / state.camera.zoom;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function getDrawTargetPoint(anchorPt) {
+      if (interaction.snapVertex) return { ...interaction.snapVertex };
+      let tx = interaction.mouseWorld.x;
+      let ty = interaction.mouseWorld.y;
+      if (interaction.shiftPressed && anchorPt) {
+        // Lock to 45° increments
+        const ang = Math.atan2(ty - anchorPt.y, tx - anchorPt.x);
+        const snappedAng = Math.round(ang / (Math.PI / 4)) * (Math.PI / 4);
+        const d = dist2D(anchorPt.x, anchorPt.y, tx, ty);
+        tx = anchorPt.x + Math.cos(snappedAng) * d;
+        ty = anchorPt.y + Math.sin(snappedAng) * d;
+      }
+      return { x: tx, y: ty };
+    }
+
+    function drawRuler(scene) {
+      if (!interaction.ruler) return;
+      const { start, end } = interaction.ruler;
+      const pxDist = dist2D(start.x, start.y, end.x, end.y);
+      const squares = pxDist / scene.grid.size;
+      const meters = squares * scene.grid.metersPerCell;
+
+      ctx.save();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2.6 / state.camera.zoom;
+      ctx.setLineDash([8 / state.camera.zoom, 5 / state.camera.zoom]);
+      ctx.beginPath();
+      ctx.moveTo(start.x, start.y);
+      ctx.lineTo(end.x, end.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Endpoints
+      const r = 5 / state.camera.zoom;
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath(); ctx.arc(start.x, start.y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(end.x, end.y, r, 0, Math.PI * 2); ctx.fill();
+
+      // Distance Pill
+      const mx = (start.x + end.x) / 2;
+      const my = (start.y + end.y) / 2;
+      const label = `${meters.toFixed(1)} m  (${squares.toFixed(1)} quad.)`;
+      const fontSize = 12 / state.camera.zoom;
+      ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+      const tw = ctx.measureText(label).width;
+      const pw = tw + 16 / state.camera.zoom;
+      const ph = 24 / state.camera.zoom;
+
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.92)';
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 1.5 / state.camera.zoom;
+      ctx.beginPath();
+      ctx.roundRect(mx - pw / 2, my - ph - 8 / state.camera.zoom, pw, ph, 8 / state.camera.zoom);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, mx, my - ph / 2 - 8 / state.camera.zoom);
+      ctx.restore();
+    }
+
+    function drawPings(now) {
+      const duration = 2200;
+      for (let i = interaction.pings.length - 1; i >= 0; i--) {
+        const p = interaction.pings[i];
+        const age = now - p.startTime;
+        if (age > duration) {
+          interaction.pings.splice(i, 1);
+          continue;
+        }
+        const progress = age / duration;
+        for (let ring = 0; ring < 3; ring++) {
+          const rp = progress - ring * 0.16;
+          if (rp < 0 || rp > 0.72) continue;
+          const norm = rp / 0.72;
+          const radius = (12 + norm * 75) / Math.sqrt(state.camera.zoom);
+          const alpha = (1 - norm) * 0.9;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.strokeStyle = hexToRgba(p.color || '#f59e0b', alpha);
+          ctx.lineWidth = (3.5 * (1 - norm * 0.5)) / state.camera.zoom;
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Center dot
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5 / state.camera.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = hexToRgba(p.color || '#fbbf24', 1 - progress);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function renderLoop(now) {
+      const dpr = window.devicePixelRatio || 1;
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = state.mode === 'player' ? '#000000' : '#090d14';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const scene = getActiveScene();
+      if (scene) {
+        const allySources = getActiveAllyVisionSources(scene);
+
+        ctx.save();
+        ctx.translate(state.camera.x, state.camera.y);
+        ctx.scale(state.camera.zoom, state.camera.zoom);
+
+        // 1. Map Background Layer
+        const mapImg = getImage(scene.mapImage);
+        if (mapImg && mapImg.complete && mapImg.naturalWidth > 0) {
+          ctx.drawImage(mapImg, 0, 0, scene.mapWidth, scene.mapHeight);
+        } else {
+          ctx.fillStyle = '#141b27';
+          ctx.fillRect(0, 0, scene.mapWidth, scene.mapHeight);
+        }
+
+        // Map Outer Border in GM mode
+        if (state.mode === 'gm') {
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.8)';
+          ctx.lineWidth = 2 / state.camera.zoom;
+          ctx.strokeRect(0, 0, scene.mapWidth, scene.mapHeight);
+        }
+
+        // 2. Grid Overlay
+        drawGrid(scene);
+
+        // 3. In Player Mode: Enemy Cones drawn BEFORE Fog so dark unexplored areas mask enemy cones realistically
+        if (state.mode === 'player') {
+          drawEnemyCones(scene, ctx, allySources);
+        }
+
+        // 4. Tokens Layer (in Player Mode drawn before Fog? No—visible tokens should sit cleanly above semi-lit floor; enemies outside sight are already filtered by exact LOS!)
+        // Wait: drawing Fog before Tokens makes ally tokens & visible enemy tokens crisp and never darkened by their own soft edge!
+        renderFogLayer(scene, allySources);
+
+        // 5. In GM Mode: Enemy Cones drawn ABOVE Fog so the GM always sees patrol cones with total clarity
+        if (state.mode === 'gm') {
+          drawEnemyCones(scene, ctx, allySources);
+        }
+
+        // 6. Tokens
+        drawTokens(scene, allySources);
+
+        // 7. Walls & Interactive Doors (GM only)
+        drawWallsAndDoors(scene);
+
+        // 8. Ruler & Pings
+        drawRuler(scene);
+        drawPings(now);
+
+        ctx.restore();
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    /* =========================================================================
+       7. BROADCAST CHANNEL (2ND PLAYER WINDOW SYNC)
+       ========================================================================= */
+    let syncChannel = null;
+    try {
+      if ('BroadcastChannel' in window) {
+        syncChannel = new BroadcastChannel('umbra_vtt_sync');
+        syncChannel.onmessage = (e) => handleSyncMessage(e.data);
+      }
+    } catch (err) {
+      console.warn('BroadcastChannel indisponível:', err);
+    }
+
+    function broadcastSync(type, payload) {
+      if (!syncChannel || state.isPopupPlayer) return;
+      try {
+        syncChannel.postMessage({ type, payload });
+      } catch (err) {
+        // Ignore serialization hiccups
+      }
+    }
+
+    let lastCamBroadcast = 0;
+    function broadcastCameraIfSynced(force = false) {
+      if (!state.syncCamera || state.isPopupPlayer) return;
+      const now = performance.now();
+      if (!force && now - lastCamBroadcast < 30) return;
+      lastCamBroadcast = now;
+      broadcastSync('CAMERA', { ...state.camera });
+    }
+
+    let lastFullSync = 0;
+    function broadcastStateUpdate(force = false) {
+      if (state.isPopupPlayer) return;
+      const now = performance.now();
+      if (!force && now - lastFullSync < 40) return;
+      lastFullSync = now;
+      const scene = getActiveScene();
+      if (!scene) return;
+      // Send lightweight scene patch (without re-sending giant map base64 unless needed)
+      broadcastSync('SCENE_PATCH', {
+        activeSceneId: state.activeSceneId,
+        selectedTokenId: state.selectedTokenId,
+        grid: scene.grid,
+        fog: scene.fog,
+        walls: scene.walls,
+        tokens: scene.tokens,
+      });
+    }
+
+    function broadcastFullState() {
+      if (state.isPopupPlayer) return;
+      const scene = getActiveScene();
+      if (scene) {
+        const ec = getExploredCanvas(scene);
+        try { scene.exploredDataUrl = ec.toDataURL('image/png'); } catch (_) {}
+      }
+      broadcastSync('FULL_STATE', {
+        scenes: state.scenes,
+        activeSceneId: state.activeSceneId,
+        selectedTokenId: state.selectedTokenId,
+        camera: state.syncCamera ? state.camera : null,
+      });
+    }
+
+    function handleSyncMessage(msg) {
+      if (!msg || !msg.type) return;
+      if (!state.isPopupPlayer) {
+        // GM window responding to a newly opened Player window
+        if (msg.type === 'REQUEST_STATE') {
+          broadcastFullState();
+          showToast('2ª Janela dos Jogadores conectada!', 'success');
+        }
+        return;
+      }
+
+      // Player popup window receiving updates from GM
+      switch (msg.type) {
+        case 'FULL_STATE':
+          state.scenes = msg.payload.scenes || [];
+          state.activeSceneId = msg.payload.activeSceneId;
+          state.selectedTokenId = msg.payload.selectedTokenId;
+          exploredCanvases.clear();
+          if (msg.payload.camera) {
+            state.camera = { ...msg.payload.camera };
+          } else {
+            resetCameraToMap();
+          }
+          break;
+        case 'SCENE_PATCH': {
+          if (state.activeSceneId !== msg.payload.activeSceneId) {
+            // Different scene — ask for full state
+            syncChannel.postMessage({ type: 'REQUEST_STATE' });
+            return;
+          }
+          const scene = getActiveScene();
+          if (scene) {
+            scene.grid = msg.payload.grid;
+            scene.fog = msg.payload.fog;
+            scene.walls = msg.payload.walls;
+            scene.tokens = msg.payload.tokens;
+            state.selectedTokenId = msg.payload.selectedTokenId;
+          }
+          break;
+        }
+        case 'CAMERA':
+          state.camera = { ...msg.payload };
+          break;
+        case 'PING':
+          interaction.pings.push({ ...msg.payload, startTime: performance.now() });
+          break;
+        case 'CLEAR_EXPLORATION': {
+          const s = state.scenes.find((x) => x.id === msg.payload.sceneId);
+          if (s) {
+            const ec = getExploredCanvas(s);
+            ec.getContext('2d').clearRect(0, 0, ec.width, ec.height);
+            s.exploredDataUrl = null;
+          }
+          break;
+        }
+      }
+    }
+
+    async function openSecondPlayerWindow() {
+      try {
+        const href = window.location.href;
+        const isSandboxed = href.startsWith('about:') || href.startsWith('data:') || href.startsWith('blob:');
+        if (isSandboxed) {
+          await openDialog({
+            title: '2ª Janela Sincronizada (Ambiente de Pré-visualização)',
+            message:
+              'Você está executando o UmbraVTT dentro de um painel de pré-visualização isolado, onde o navegador impede abrir uma segunda aba sincronizada.\n\n' +
+              '• Para testar agora mesmo: use o botão "Modo Jogador" ou pressione a tecla V.\n' +
+              '• Para usar em 2 monitores ou transmitir no Discord: salve este arquivo HTML no seu computador e abra-o no navegador — o botão "2ª Janela" sincronizará instantaneamente via BroadcastChannel!',
+            confirmText: 'Entendi',
+            showCancel: false,
+          });
+          return;
+        }
+
+        const url = new URL(href);
+        url.searchParams.set('mode', 'player');
+        const win = window.open(url.toString(), 'UmbraVTT_PlayerWindow', 'width=1280,height=780');
+        if (!win) {
+          await openDialog({
+            title: 'Pop-up Bloqueado',
+            message:
+              'O navegador bloqueou a abertura da 2ª janela. Permita pop-ups para esta página ou use o botão "Modo Jogador (V)" nesta mesma tela.',
+            confirmText: 'OK',
+            showCancel: false,
+          });
+        } else {
+          showToast('Abrindo Tela dos Jogadores...', 'info');
+          setTimeout(() => broadcastFullState(), 700);
+        }
+      } catch (err) {
+        await openDialog({
+          title: 'Não foi possível abrir 2ª janela',
+          message: 'Use o botão "Modo Jogador (V)" para alternar instantaneamente a visualização nesta janela.',
+          confirmText: 'OK',
+          showCancel: false,
+        });
+      }
+    }
+
+    /* =========================================================================
+       8. AUTOSAVE & JSON EXPORT/IMPORT
+       ========================================================================= */
+    let saveTimer = null;
+    function setSaveStatus(saving) {
+      const dot = document.getElementById('save-dot');
+      const text = document.getElementById('save-text');
+      if (!dot || !text) return;
+      if (saving) {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = 'Salvando...';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = 'Salvo';
+      }
+    }
+
+    function scheduleSave() {
+      if (state.isPopupPlayer) return;
+      setSaveStatus(true);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        const scene = getActiveScene();
+        if (scene) {
+          try {
+            const ec = getExploredCanvas(scene);
+            scene.exploredDataUrl = ec.toDataURL('image/png');
+          } catch (_) {}
+        }
+        await UmbraDB.save({
+          version: 1,
+          scenes: state.scenes,
+          activeSceneId: state.activeSceneId,
+        });
+        setSaveStatus(false);
+      }, 650);
+    }
+
+    function exportCampaignJson() {
+      const scene = getActiveScene();
+      if (scene) {
+        try { scene.exploredDataUrl = getExploredCanvas(scene).toDataURL('image/png'); } catch (_) {}
+      }
+      const payload = {
+        app: 'UmbraVTT',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        activeSceneId: state.activeSceneId,
+        scenes: state.scenes,
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const dateStr = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `umbra-vtt-campanha-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Campanha exportada (.json)!', 'success');
+    }
+
+    function importCampaignJson(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (!data || !Array.isArray(data.scenes) || data.scenes.length === 0) {
+            throw new Error('Formato de campanha inválido.');
+          }
+          state.scenes = data.scenes;
+          state.activeSceneId = data.activeSceneId || data.scenes[0].id;
+          state.selectedTokenId = null;
+          exploredCanvases.clear();
+          imageCache.clear();
+          refreshAllUI();
+          resetCameraToMap();
+          scheduleSave();
+          broadcastFullState();
+          showToast(`Campanha carregada (${state.scenes.length} cena(s))!`, 'success');
+        } catch (err) {
+          showToast('Erro ao importar arquivo JSON.', 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* =========================================================================
+       9. POINTER, MOUSE, WHEEL, TOUCH & KEYBOARD CONTROLS
+       ========================================================================= */
+    function updateCursor() {
+      if (interaction.panning || interaction.spacePressed) {
+        canvas.style.cursor = interaction.panning ? 'grabbing' : 'grab';
+        return;
+      }
+      if (state.mode === 'player') {
+        canvas.style.cursor = 'default';
+        return;
+      }
+      switch (state.tool) {
+        case 'select':
+          canvas.style.cursor = interaction.hoveredWallId ? 'pointer' : 'default';
+          break;
+        case 'wall':
+        case 'door':
+        case 'ruler':
+        case 'ping':
+          canvas.style.cursor = 'crosshair';
+          break;
+        case 'erase':
+          canvas.style.cursor = interaction.hoveredWallId ? 'pointer' : 'not-allowed';
+          break;
+      }
+    }
+
+    function triggerPing(wx, wy) {
+      const ping = { x: wx, y: wy, startTime: performance.now(), color: '#f59e0b' };
+      interaction.pings.push(ping);
+      broadcastSync('PING', { x: wx, y: wy, color: '#f59e0b' });
+    }
+
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const world = screenToWorld(sx, sy);
+      interaction.mouseScreen = { x: sx, y: sy };
+      interaction.mouseWorld = world;
+      interaction.touches.set(e.pointerId, { x: sx, y: sy });
+
+      // Pinch zoom start on touch
+      if (interaction.touches.size === 2) {
+        const pts = Array.from(interaction.touches.values());
+        interaction.pinchDist = dist2D(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+        interaction.panning = false;
+        interaction.draggingToken = null;
+        return;
+      }
+
+      const scene = getActiveScene();
+      if (!scene) return;
+
+      // Right-click finishes active wall/door drawing cleanly
+      if (e.button === 2) {
+        if (interaction.wallChain.length > 0 || interaction.doorStart) {
+          interaction.wallChain = [];
+          interaction.doorStart = null;
+          return;
+        }
+        // Otherwise Right-click pans camera
+        interaction.panning = true;
+        interaction.panStart = { x: sx, y: sy };
+        interaction.camStart = { x: state.camera.x, y: state.camera.y };
+        updateCursor();
+        return;
+      }
+
+      // Middle-click OR Space+Click OR Player-mode drag => Pan camera
+      if (e.button === 1 || interaction.spacePressed || state.mode === 'player') {
+        interaction.panning = true;
+        interaction.panStart = { x: sx, y: sy };
+        interaction.camStart = { x: state.camera.x, y: state.camera.y };
+        updateCursor();
+        return;
+      }
+
+      if (e.button !== 0) return;
+
+      // Alt + Click => Instant Ping in any tool
+      if (e.altKey || state.tool === 'ping') {
+        triggerPing(world.x, world.y);
+        return;
+      }
+
+      if (state.tool === 'ruler') {
+        interaction.ruler = { start: { ...world }, end: { ...world } };
+        return;
+      }
+
+      if (state.tool === 'erase') {
+        const hitWall = findWallAt(scene, world.x, world.y, false);
+        if (hitWall) {
+          scene.walls = scene.walls.filter((w) => w.id !== hitWall.id);
+          interaction.hoveredWallId = null;
+          updateSceneStatsUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+          showToast(hitWall.type === 'door' ? 'Porta removida' : 'Parede removida', 'info');
+        }
+        return;
+      }
+
+      if (state.tool === 'wall') {
+        interaction.snapVertex = findNearestVertex(scene, world.x, world.y);
+        const anchor = interaction.wallChain.length > 0 ? interaction.wallChain[interaction.wallChain.length - 1] : null;
+        const pt = getDrawTargetPoint(anchor);
+
+        if (anchor && dist2D(anchor.x, anchor.y, pt.x, pt.y) > 4) {
+          scene.walls.push({
+            id: uid(),
+            x1: anchor.x,
+            y1: anchor.y,
+            x2: pt.x,
+            y2: pt.y,
+            type: 'wall',
+            open: false,
+          });
+          updateSceneStatsUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+        }
+        interaction.wallChain.push(pt);
+        return;
+      }
+
+      if (state.tool === 'door') {
+        // If not currently drawing a door and clicking an existing door, toggle it!
+        if (!interaction.doorStart) {
+          const existingDoor = findWallAt(scene, world.x, world.y, true);
+          if (existingDoor) {
+            existingDoor.open = !existingDoor.open;
+            scheduleSave();
+            broadcastStateUpdate(true);
+            showToast(existingDoor.open ? 'Porta aberta' : 'Porta fechada', 'info');
+            return;
+          }
+          interaction.snapVertex = findNearestVertex(scene, world.x, world.y);
+          interaction.doorStart = getDrawTargetPoint(null);
+        } else {
+          interaction.snapVertex = findNearestVertex(scene, world.x, world.y);
+          const endPt = getDrawTargetPoint(interaction.doorStart);
+          if (dist2D(interaction.doorStart.x, interaction.doorStart.y, endPt.x, endPt.y) > 8) {
+            scene.walls.push({
+              id: uid(),
+              x1: interaction.doorStart.x,
+              y1: interaction.doorStart.y,
+              x2: endPt.x,
+              y2: endPt.y,
+              type: 'door',
+              open: false,
+            });
+            updateSceneStatsUI();
+            scheduleSave();
+            broadcastStateUpdate(true);
+            showToast('Porta criada (clique nela para abrir/fechar)', 'success');
+          }
+          interaction.doorStart = null;
+        }
+        return;
+      }
+
+      // ===== SELECT TOOL =====
+      if (state.tool === 'select') {
+        // 1. Check rotation handle of currently selected token first
+        if (state.selectedTokenId) {
+          const selToken = scene.tokens.find((t) => t.id === state.selectedTokenId);
+          if (selToken) {
+            const hp = getTokenRotationHandlePos(scene, selToken);
+            if (dist2D(world.x, world.y, hp.x, hp.y) <= 13 / state.camera.zoom) {
+              interaction.rotatingToken = { id: selToken.id };
+              return;
+            }
+          }
+        }
+
+        // 2. Check clicking a token
+        const hitToken = findTokenAt(scene, world.x, world.y);
+        if (hitToken) {
+          state.selectedTokenId = hitToken.id;
+          interaction.draggingToken = {
+            id: hitToken.id,
+            offsetX: world.x - hitToken.x,
+            offsetY: world.y - hitToken.y,
+          };
+          renderTokenListUI();
+          renderTokenInspectorUI();
+          broadcastStateUpdate(true);
+          return;
+        }
+
+        // 3. Check clicking a Door to open/close directly!
+        const hitDoor = findWallAt(scene, world.x, world.y, true);
+        if (hitDoor) {
+          hitDoor.open = !hitDoor.open;
+          scheduleSave();
+          broadcastStateUpdate(true);
+          showToast(hitDoor.open ? 'Porta aberta' : 'Porta fechada', 'info');
+          return;
+        }
+
+        // 4. Clicked empty map -> deselect & allow gentle pan on touch/drag
+        if (state.selectedTokenId !== null) {
+          state.selectedTokenId = null;
+          renderTokenListUI();
+          renderTokenInspectorUI();
+          broadcastStateUpdate(true);
+        }
+        // Start panning when dragging empty space
+        interaction.panning = true;
+        interaction.panStart = { x: sx, y: sy };
+        interaction.camStart = { x: state.camera.x, y: state.camera.y };
+        updateCursor();
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const world = screenToWorld(sx, sy);
+      interaction.mouseScreen = { x: sx, y: sy };
+      interaction.mouseWorld = world;
+      interaction.shiftPressed = e.shiftKey;
+
+      if (interaction.touches.has(e.pointerId)) {
+        interaction.touches.set(e.pointerId, { x: sx, y: sy });
+      }
+
+      // Two-finger pinch zoom
+      if (interaction.touches.size === 2) {
+        const pts = Array.from(interaction.touches.values());
+        const newDist = dist2D(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+        if (interaction.pinchDist > 0) {
+          const factor = newDist / interaction.pinchDist;
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          applyZoomAtPoint(factor, midX, midY);
+        }
+        interaction.pinchDist = newDist;
+        return;
+      }
+
+      const scene = getActiveScene();
+      if (!scene) return;
+
+      if (interaction.panning) {
+        state.camera.x = interaction.camStart.x + (sx - interaction.panStart.x);
+        state.camera.y = interaction.camStart.y + (sy - interaction.panStart.y);
+        broadcastCameraIfSynced();
+        return;
+      }
+
+      if (interaction.rotatingToken) {
+        const token = scene.tokens.find((t) => t.id === interaction.rotatingToken.id);
+        if (token) {
+          token.rotation = Math.round(normDeg(radToDeg(Math.atan2(world.y - token.y, world.x - token.x))));
+          syncInspectorRotationOnly(token);
+          broadcastStateUpdate();
+        }
+        return;
+      }
+
+      if (interaction.draggingToken) {
+        const token = scene.tokens.find((t) => t.id === interaction.draggingToken.id);
+        if (token) {
+          let nx = world.x - interaction.draggingToken.offsetX;
+          let ny = world.y - interaction.draggingToken.offsetY;
+          if (scene.grid.snap) {
+            const g = scene.grid.size;
+            nx = Math.floor(nx / g) * g + g / 2;
+            ny = Math.floor(ny / g) * g + g / 2;
+          }
+          token.x = clamp(nx, 0, scene.mapWidth);
+          token.y = clamp(ny, 0, scene.mapHeight);
+          broadcastStateUpdate();
+        }
+        return;
+      }
+
+      if (interaction.ruler) {
+        interaction.ruler.end = { ...world };
+        return;
+      }
+
+      // Hover feedback for walls/doors and vertex snap
+      if (state.mode === 'gm') {
+        if (state.tool === 'wall' || state.tool === 'door') {
+          interaction.snapVertex = findNearestVertex(scene, world.x, world.y);
+          const d = state.tool === 'door' && !interaction.doorStart ? findWallAt(scene, world.x, world.y, true) : null;
+          interaction.hoveredWallId = d ? d.id : null;
+        } else if (state.tool === 'erase') {
+          const w = findWallAt(scene, world.x, world.y, false);
+          interaction.hoveredWallId = w ? w.id : null;
+        } else if (state.tool === 'select') {
+          const d = findWallAt(scene, world.x, world.y, true);
+          interaction.hoveredWallId = d ? d.id : null;
+        } else {
+          interaction.snapVertex = null;
+          interaction.hoveredWallId = null;
+        }
+        updateCursor();
+      }
+    });
+
+    window.addEventListener('pointerup', (e) => {
+      interaction.touches.delete(e.pointerId);
+      if (interaction.touches.size < 2) interaction.pinchDist = 0;
+
+      if (interaction.panning) {
+        interaction.panning = false;
+        broadcastCameraIfSynced(true);
+        updateCursor();
+      }
+      if (interaction.draggingToken) {
+        interaction.draggingToken = null;
+        scheduleSave();
+        broadcastStateUpdate(true);
+      }
+      if (interaction.rotatingToken) {
+        interaction.rotatingToken = null;
+        scheduleSave();
+        broadcastStateUpdate(true);
+      }
+      if (interaction.ruler) {
+        interaction.ruler = null;
+      }
+    });
+
+    function applyZoomAtPoint(factor, sx, sy) {
+      const prevZoom = state.camera.zoom;
+      const newZoom = clamp(prevZoom * factor, 0.2, 4.5);
+      const wx = (sx - state.camera.x) / prevZoom;
+      const wy = (sy - state.camera.y) / prevZoom;
+      state.camera.zoom = newZoom;
+      state.camera.x = sx - wx * newZoom;
+      state.camera.y = sy - wy * newZoom;
+      broadcastCameraIfSynced();
+    }
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const scene = getActiveScene();
+
+      // Shift + Scroll rotates selected token vision cone smoothly!
+      if (e.shiftKey && state.mode === 'gm' && state.selectedTokenId && scene) {
+        const token = scene.tokens.find((t) => t.id === state.selectedTokenId);
+        if (token) {
+          const delta = e.deltaY > 0 ? 10 : -10;
+          token.rotation = normDeg(token.rotation + delta);
+          syncInspectorRotationOnly(token);
+          scheduleSave();
+          broadcastStateUpdate(true);
+          return;
+        }
+      }
+
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+      applyZoomAtPoint(factor, sx, sy);
+    }, { passive: false });
+
+    // Keyboard shortcuts
+    window.addEventListener('keydown', (e) => {
+      // Ignore shortcuts while typing in inputs
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const key = e.key.toLowerCase();
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        interaction.spacePressed = true;
+        updateCursor();
+        return;
+      }
+
+      if (key === 'escape') {
+        interaction.wallChain = [];
+        interaction.doorStart = null;
+        interaction.ruler = null;
+        closeAllModals();
+        return;
+      }
+
+      if (key === 'v' && !state.isPopupPlayer) {
+        toggleViewMode();
+        return;
+      }
+
+      if (key === '?' || (e.shiftKey && key === '/')) {
+        openModal('modal-help');
+        return;
+      }
+
+      if (state.mode !== 'gm') return;
+
+      const scene = getActiveScene();
+      const selToken = scene && state.selectedTokenId
+        ? scene.tokens.find((t) => t.id === state.selectedTokenId)
+        : null;
+
+      // Rotate selected token with Q / E when in Select tool
+      if (selToken && state.tool === 'select' && (key === 'q' || key === 'e')) {
+        const step = e.shiftKey ? 5 : 15;
+        selToken.rotation = normDeg(selToken.rotation + (key === 'e' ? step : -step));
+        syncInspectorRotationOnly(selToken);
+        scheduleSave();
+        broadcastStateUpdate(true);
+        return;
+      }
+
+      // Delete selected token with Delete / Backspace
+      if (selToken && (key === 'delete' || key === 'backspace')) {
+        deleteToken(selToken.id);
+        return;
+      }
+
+      if (key === 's') setTool('select');
+      else if (key === 'w') setTool('wall');
+      else if (key === 'd') setTool('door');
+      else if (key === 'e' || key === 'x') setTool('erase');
+      else if (key === 'r') setTool('ruler');
+      else if (key === 'p') setTool('ping');
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        interaction.spacePressed = false;
+        updateCursor();
+      }
+    });
+
+    /* =========================================================================
+       10. UI LOGIC & EVENT BINDINGS
+       ========================================================================= */
+    const toolHints = {
+      select: 'Arraste tokens, clique em portas para abrir/fechar • Shift+Scroll ou Q/E gira visão • Alt+Clique = Ping',
+      wall: 'Clique para traçar paredes contínuas (snap automático em vértices) • Shift = 45°/90° • ESC ou Botão Direito finaliza',
+      door: 'Clique em 2 pontos para criar uma Porta ou clique em uma porta existente para abrir/fechar',
+      erase: 'Clique sobre qualquer parede ou porta destacada em vermelho para apagá-la',
+      ruler: 'Clique e arraste no mapa para medir distâncias em metros e quadrados',
+      ping: 'Clique em qualquer ponto do mapa para enviar um sinal pulsante (Ping)',
+    };
+
+    function setTool(toolName) {
+      state.tool = toolName;
+      interaction.wallChain = [];
+      interaction.doorStart = null;
+      interaction.ruler = null;
+      interaction.snapVertex = null;
+      interaction.hoveredWallId = null;
+
+      document.querySelectorAll('.tool-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tool === toolName);
+      });
+      document.getElementById('tool-hint-text').textContent = toolHints[toolName] || '';
+      updateCursor();
+    }
+
+    function toggleViewMode(forceMode = null) {
+      if (state.isPopupPlayer) return;
+      state.mode = forceMode || (state.mode === 'gm' ? 'player' : 'gm');
+      applyViewModeUI();
+      showToast(state.mode === 'player' ? 'Modo Jogador ativado (pressione V para voltar)' : 'Modo Mestre ativado', 'info');
+    }
+
+    function applyViewModeUI() {
+      const isPlayer = state.mode === 'player';
+      document.getElementById('gm-topbar').style.display = isPlayer ? 'none' : 'flex';
+      document.getElementById('gm-toolbar').style.display = isPlayer ? 'none' : 'flex';
+      document.getElementById('gm-sidebar').style.display = isPlayer ? 'none' : 'flex';
+      document.getElementById('tool-hint-pill').style.display = isPlayer ? 'none' : 'flex';
+
+      const playerOverlay = document.getElementById('player-mode-controls');
+      playerOverlay.classList.toggle('hidden', !isPlayer);
+      playerOverlay.classList.toggle('flex', isPlayer);
+
+      if (state.isPopupPlayer) {
+        document.getElementById('btn-exit-player-mode').classList.add('hidden');
+        document.getElementById('player-sync-badge').classList.remove('hidden');
+      }
+      updateCursor();
+    }
+
+    function setSidebarTab(tabName) {
+      state.rightTab = tabName;
+      document.querySelectorAll('.sidebar-tab').forEach((btn) => {
+        const active = btn.dataset.tab === tabName;
+        btn.className = active
+          ? 'sidebar-tab py-1.5 rounded-xl text-xs font-semibold transition bg-amber-500/20 text-amber-300 border border-amber-500/40'
+          : 'sidebar-tab py-1.5 rounded-xl text-xs font-semibold transition text-slate-400 hover:text-slate-200 border border-transparent';
+      });
+      document.getElementById('tab-tokens').classList.toggle('hidden', tabName !== 'tokens');
+      document.getElementById('tab-map').classList.toggle('hidden', tabName !== 'map');
+      document.getElementById('tab-fog').classList.toggle('hidden', tabName !== 'fog');
+    }
+
+    function toggleSidebar() {
+      state.rightPanelOpen = !state.rightPanelOpen;
+      const sb = document.getElementById('gm-sidebar');
+      sb.style.transform = state.rightPanelOpen ? 'translateX(0)' : 'translateX(calc(100% + 20px))';
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeAllModals() {
+      ['modal-help', 'modal-scenes'].forEach((id) => {
+        const el = document.getElementById(id);
+        el.classList.add('hidden');
+        el.classList.remove('flex');
+      });
+    }
+
+    // ---- Scene Selector & Manager UI ----
+    function renderSceneSelectUI() {
+      const sel = document.getElementById('scene-select');
+      sel.innerHTML = '';
+      for (const s of state.scenes) {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = s.name;
+        opt.selected = s.id === state.activeSceneId;
+        sel.appendChild(opt);
+      }
+    }
+
+    function renderSceneManagerModal() {
+      const list = document.getElementById('scene-manager-list');
+      list.innerHTML = '';
+      state.scenes.forEach((s) => {
+        const row = document.createElement('div');
+        const active = s.id === state.activeSceneId;
+        row.className = `flex items-center gap-2 p-2 rounded-xl border ${active ? 'bg-amber-500/10 border-amber-500/40' : 'bg-slate-900/60 border-slate-800'}`;
+
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.value = s.name;
+        nameInput.className = 'flex-1 bg-transparent text-xs font-medium text-white focus:outline-none focus:bg-slate-950/70 rounded px-1.5 py-1';
+        nameInput.onchange = () => {
+          s.name = nameInput.value.trim() || 'Cena sem nome';
+          renderSceneSelectUI();
+          scheduleSave();
+        };
+
+        const btnSelect = document.createElement('button');
+        btnSelect.textContent = active ? 'Ativa' : 'Abrir';
+        btnSelect.className = active
+          ? 'px-2 py-1 rounded-lg bg-amber-500/20 text-amber-300 text-[11px] font-semibold'
+          : 'px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium';
+        btnSelect.onclick = () => {
+          switchScene(s.id);
+          renderSceneManagerModal();
+        };
+
+        const btnDel = document.createElement('button');
+        btnDel.innerHTML = '&times;';
+        btnDel.title = 'Excluir cena';
+        btnDel.className = 'w-6 h-6 rounded-lg bg-rose-500/10 hover:bg-rose-500/25 text-rose-400 text-sm font-bold flex items-center justify-center';
+        btnDel.onclick = async () => {
+          if (state.scenes.length <= 1) {
+            showToast('Você precisa manter pelo menos 1 cena.', 'warn');
+            return;
+          }
+          const ok = await openDialog({
+            title: 'Excluir Cena',
+            message: `Tem certeza que deseja excluir a cena "${s.name}"? Esta ação não pode ser desfeita.`,
+            confirmText: 'Excluir',
+            danger: true,
+          });
+          if (!ok) return;
+          state.scenes = state.scenes.filter((x) => x.id !== s.id);
+          exploredCanvases.delete(s.id);
+          if (state.activeSceneId === s.id) {
+            state.activeSceneId = state.scenes[0].id;
+            state.selectedTokenId = null;
+          }
+          refreshAllUI();
+          resetCameraToMap();
+          renderSceneManagerModal();
+          scheduleSave();
+          broadcastFullState();
+        };
+
+        row.append(nameInput, btnSelect, btnDel);
+        list.appendChild(row);
+      });
+    }
+
+    function switchScene(sceneId) {
+      state.activeSceneId = sceneId;
+      state.selectedTokenId = null;
+      interaction.wallChain = [];
+      interaction.doorStart = null;
+      refreshAllUI();
+      resetCameraToMap();
+      scheduleSave();
+      broadcastFullState();
+    }
+
+    // ---- Token List & Inspector UI ----
+    function renderTokenListUI() {
+      const scene = getActiveScene();
+      const list = document.getElementById('token-list');
+      list.innerHTML = '';
+      if (!scene || scene.tokens.length === 0) {
+        list.innerHTML = '<div class="text-center py-4 text-xs text-slate-500">Nenhum token nesta cena.</div>';
+        return;
+      }
+
+      const typeMeta = {
+        ally: { label: 'Aliado', badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+        enemy: { label: 'Inimigo', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/30' },
+        light: { label: 'Luz', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+      };
+
+      scene.tokens.forEach((t) => {
+        const selected = state.selectedTokenId === t.id;
+        const item = document.createElement('div');
+        item.className = `flex items-center gap-2 p-2 rounded-xl border cursor-pointer transition ${
+          selected
+            ? 'bg-amber-500/15 border-amber-500/50'
+            : 'bg-slate-900/60 hover:bg-slate-800/70 border-slate-800'
+        }`;
+
+        // Mini avatar dot
+        const dot = document.createElement('div');
+        dot.className = 'w-7 h-7 rounded-full shrink-0 border-2 flex items-center justify-center text-[10px] font-bold text-white overflow-hidden';
+        dot.style.borderColor = t.color || '#10b981';
+        dot.style.backgroundColor = '#0f172a';
+        if (t.image) {
+          const im = document.createElement('img');
+          im.src = t.image;
+          im.className = 'w-full h-full object-cover';
+          dot.appendChild(im);
+        } else {
+          dot.textContent = t.type === 'light' ? '☀' : (t.name || '?').slice(0, 2).toUpperCase();
+        }
+
+        const info = document.createElement('div');
+        info.className = 'flex-1 min-w-0';
+        const m = typeMeta[t.type] || typeMeta.ally;
+        info.innerHTML = `
+          <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(t.name)}</div>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span class="text-[10px] px-1.5 py-0 rounded border ${m.badge}">${m.label}</span>
+            ${t.maxHp > 0 ? `<span class="text-[10px] text-slate-400">HP ${t.hp}/${t.maxHp}</span>` : ''}
+          </div>
+        `;
+
+        // Hide/Show Eye Toggle
+        const btnEye = document.createElement('button');
+        btnEye.title = t.hidden ? 'Token oculto dos jogadores (clique para revelar)' : 'Visível aos jogadores (clique para ocultar)';
+        btnEye.className = `p-1.5 rounded-lg transition ${t.hidden ? 'text-amber-400 bg-amber-500/15' : 'text-slate-400 hover:text-white hover:bg-slate-700/70'}`;
+        btnEye.innerHTML = t.hidden
+          ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg>'
+          : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+        btnEye.onclick = (e) => {
+          e.stopPropagation();
+          t.hidden = !t.hidden;
+          renderTokenListUI();
+          if (state.selectedTokenId === t.id) renderTokenInspectorUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+        };
+
+        // Delete button
+        const btnDel = document.createElement('button');
+        btnDel.title = 'Excluir token';
+        btnDel.className = 'p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition';
+        btnDel.innerHTML = '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>';
+        btnDel.onclick = (e) => {
+          e.stopPropagation();
+          deleteToken(t.id);
+        };
+
+        item.onclick = () => {
+          state.selectedTokenId = t.id;
+          renderTokenListUI();
+          renderTokenInspectorUI();
+          broadcastStateUpdate(true);
+        };
+        item.ondblclick = () => centerCameraOnToken(t);
+
+        item.append(dot, info, btnEye, btnDel);
+        list.appendChild(item);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, (m) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[m]);
+    }
+
+    function centerCameraOnToken(token) {
+      const offsetX = state.mode === 'gm' && state.rightPanelOpen ? -160 : 0;
+      state.camera.x = (canvas.clientWidth + offsetX) / 2 - token.x * state.camera.zoom;
+      state.camera.y = canvas.clientHeight / 2 - token.y * state.camera.zoom;
+      broadcastCameraIfSynced(true);
+    }
+
+    function deleteToken(id) {
+      const scene = getActiveScene();
+      if (!scene) return;
+      scene.tokens = scene.tokens.filter((t) => t.id !== id);
+      if (state.selectedTokenId === id) state.selectedTokenId = null;
+      renderTokenListUI();
+      renderTokenInspectorUI();
+      updateSceneStatsUI();
+      scheduleSave();
+      broadcastStateUpdate(true);
+    }
+
+    function syncInspectorRotationOnly(token) {
+      const rotInput = document.getElementById('insp-rot');
+      const rotVal = document.getElementById('insp-rot-val');
+      if (rotInput && rotVal) {
+        rotInput.value = Math.round(token.rotation);
+        rotVal.textContent = `${Math.round(token.rotation)}°`;
+      }
+    }
+
+    function renderTokenInspectorUI() {
+      const scene = getActiveScene();
+      const inspector = document.getElementById('token-inspector');
+      const empty = document.getElementById('token-inspector-empty');
+      const token = scene && state.selectedTokenId
+        ? scene.tokens.find((t) => t.id === state.selectedTokenId)
+        : null;
+
+      if (!token) {
+        inspector.classList.add('hidden');
+        empty.classList.remove('hidden');
+        return;
+      }
+
+      inspector.classList.remove('hidden');
+      empty.classList.add('hidden');
+
+      // Avatar preview
+      const av = document.getElementById('insp-avatar-preview');
+      av.style.borderColor = token.color || '#10b981';
+      if (token.image) {
+        av.innerHTML = `<img src="${token.image}" class="w-full h-full object-cover" />`;
+        document.getElementById('btn-clear-avatar').classList.remove('hidden');
+      } else {
+        av.textContent = token.type === 'light' ? '☀' : (token.name || '?').slice(0, 2).toUpperCase();
+        document.getElementById('btn-clear-avatar').classList.add('hidden');
+      }
+
+      document.getElementById('insp-name').value = token.name;
+      document.getElementById('insp-color').value = token.color || '#10b981';
+      document.getElementById('insp-hidden').checked = !!token.hidden;
+      document.getElementById('insp-hp').value = token.hp;
+      document.getElementById('insp-maxhp').value = token.maxHp;
+      document.getElementById('insp-size').value = token.size;
+      document.getElementById('insp-size-val').textContent = `${Number(token.size).toFixed(2).replace(/\.00$/, '.0')}x`;
+      document.getElementById('insp-range').value = token.visionRange;
+      document.getElementById('insp-range-val').textContent = `${Number(token.visionRange).toFixed(1)} m`;
+      document.getElementById('insp-angle').value = token.visionAngle;
+      document.getElementById('insp-angle-val').textContent = `${Math.round(token.visionAngle)}°`;
+      document.getElementById('insp-rot').value = Math.round(token.rotation);
+      document.getElementById('insp-rot-val').textContent = `${Math.round(token.rotation)}°`;
+
+      // Type buttons
+      document.querySelectorAll('.insp-type-btn').forEach((btn) => {
+        const tp = btn.dataset.tokenType;
+        const active = token.type === tp;
+        const styles = {
+          ally: active ? 'bg-emerald-500/25 text-emerald-200 border-emerald-500/60' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white',
+          enemy: active ? 'bg-rose-500/25 text-rose-200 border-rose-500/60' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white',
+          light: active ? 'bg-amber-500/25 text-amber-200 border-amber-500/60' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white',
+        };
+        btn.className = `insp-type-btn py-1 rounded-md text-[11px] font-semibold border transition ${styles[tp]}`;
+      });
+
+      // Enemy cone options
+      const enemyOpts = document.getElementById('insp-enemy-opts');
+      enemyOpts.classList.toggle('hidden', token.type !== 'enemy');
+      document.getElementById('insp-cone-color').value = token.coneColor || '#ef4444';
+      document.getElementById('insp-show-cone').checked = token.showConeToPlayers !== false;
+    }
+
+    function renderMapAndFogControlsUI() {
+      const scene = getActiveScene();
+      if (!scene) return;
+
+      // Map & Grid
+      document.getElementById('map-grid-enabled').checked = scene.grid.enabled;
+      document.getElementById('map-grid-size').value = scene.grid.size;
+      document.getElementById('map-grid-size-val').textContent = `${scene.grid.size} px`;
+      document.getElementById('map-grid-meters').value = scene.grid.metersPerCell;
+      document.getElementById('map-grid-meters-val').textContent = `${scene.grid.metersPerCell.toFixed(1)} m`;
+      document.getElementById('map-grid-opacity').value = scene.grid.opacity;
+      document.getElementById('map-grid-opacity-val').textContent = `${Math.round(scene.grid.opacity * 100)}%`;
+      document.getElementById('map-grid-snap').checked = !!scene.grid.snap;
+
+      // Fog & Vision
+      document.getElementById('fog-enabled').checked = scene.fog.enabled;
+      document.getElementById('fog-gm-opacity').value = scene.fog.gmOpacity;
+      document.getElementById('fog-gm-opacity-val').textContent = `${Math.round(scene.fog.gmOpacity * 100)}%`;
+      document.getElementById('fog-exploration').checked = scene.fog.explorationMemory;
+      document.getElementById('fog-hide-enemies').checked = scene.fog.hideEnemiesOutOfSight;
+
+      document.querySelectorAll('.vision-mode-btn').forEach((btn) => {
+        const active = btn.dataset.visionMode === scene.fog.visionMode;
+        btn.className = active
+          ? 'vision-mode-btn py-2 px-2 rounded-lg text-[11px] font-semibold border transition text-center bg-amber-500/20 text-amber-300 border-amber-500/50'
+          : 'vision-mode-btn py-2 px-2 rounded-lg text-[11px] font-semibold border transition text-center bg-slate-900 text-slate-400 border-slate-700 hover:text-white';
+      });
+
+      updateSceneStatsUI();
+    }
+
+    function updateSceneStatsUI() {
+      const scene = getActiveScene();
+      if (!scene) return;
+      const wallCount = scene.walls.filter((w) => w.type === 'wall').length;
+      const doorCount = scene.walls.filter((w) => w.type === 'door').length;
+      document.getElementById('stat-walls').textContent = wallCount;
+      document.getElementById('stat-doors').textContent = doorCount;
+      document.getElementById('stat-tokens').textContent = scene.tokens.length;
+    }
+
+    function refreshAllUI() {
+      renderSceneSelectUI();
+      renderTokenListUI();
+      renderTokenInspectorUI();
+      renderMapAndFogControlsUI();
+    }
+
+    // Helper: process uploaded avatar into crisp 256x256 square DataURL
+    function processAvatarFile(file, callback) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 256;
+          const off = document.createElement('canvas');
+          off.width = size;
+          off.height = size;
+          const c = off.getContext('2d');
+          const minDim = Math.min(img.width, img.height);
+          const sx = (img.width - minDim) / 2;
+          const sy = (img.height - minDim) / 2;
+          c.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+          callback(off.toDataURL('image/webp', 0.88));
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Helper: load uploaded map image into active scene
+    function loadMapImageFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        showToast('Selecione um arquivo de imagem válido (PNG, JPG, WebP).', 'warn');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const scene = getActiveScene();
+          if (!scene) return;
+
+          // Keep high quality while capping huge images to 3600px max edge for smooth performance
+          const maxEdge = 3600;
+          let w = img.naturalWidth;
+          let h = img.naturalHeight;
+          let finalDataUrl = reader.result;
+
+          if (w > maxEdge || h > maxEdge) {
+            const scale = maxEdge / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+            const off = document.createElement('canvas');
+            off.width = w;
+            off.height = h;
+            off.getContext('2d').drawImage(img, 0, 0, w, h);
+            finalDataUrl = off.toDataURL('image/webp', 0.9);
+          }
+
+          scene.mapImage = finalDataUrl;
+          scene.mapWidth = w;
+          scene.mapHeight = h;
+          clearExploration(scene);
+          resetCameraToMap();
+          scheduleSave();
+          broadcastFullState();
+          showToast(`Mapa carregado (${w} × ${h}px)!`, 'success');
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    /* =========================================================================
+       11. WIRE ALL DOM EVENTS
+       ========================================================================= */
+    function bindUIEvents() {
+      // Toolbar tools
+      document.querySelectorAll('.tool-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      });
+
+      // Sidebar tabs
+      document.querySelectorAll('.sidebar-tab').forEach((btn) => {
+        btn.addEventListener('click', () => setSidebarTab(btn.dataset.tab));
+      });
+
+      // Top bar buttons
+      document.getElementById('btn-toggle-view').addEventListener('click', () => toggleViewMode());
+      document.getElementById('btn-exit-player-mode').addEventListener('click', () => toggleViewMode('gm'));
+      document.getElementById('btn-second-window').addEventListener('click', openSecondPlayerWindow);
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', toggleSidebar);
+      document.getElementById('btn-help').addEventListener('click', () => openModal('modal-help'));
+      document.getElementById('btn-export-json').addEventListener('click', exportCampaignJson);
+
+      const syncCamBtn = document.getElementById('btn-sync-camera');
+      const updateSyncCamBtn = () => {
+        syncCamBtn.className = state.syncCamera
+          ? 'hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs transition'
+          : 'hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800/80 text-slate-400 border border-slate-700/80 text-xs transition';
+      };
+      updateSyncCamBtn();
+      syncCamBtn.addEventListener('click', () => {
+        state.syncCamera = !state.syncCamera;
+        updateSyncCamBtn();
+        showToast(state.syncCamera ? 'Sincronização de câmera ativada' : 'Sincronização de câmera pausada', 'info');
+        if (state.syncCamera) broadcastCameraIfSynced(true);
+      });
+
+      const importInput = document.getElementById('input-import-json');
+      document.getElementById('btn-import-json').addEventListener('click', () => importInput.click());
+      importInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) importCampaignJson(e.target.files[0]);
+        e.target.value = '';
+      });
+
+      // Scene Selector & Manager
+      document.getElementById('scene-select').addEventListener('change', (e) => switchScene(e.target.value));
+      document.getElementById('btn-scene-menu').addEventListener('click', () => {
+        renderSceneManagerModal();
+        openModal('modal-scenes');
+      });
+      document.getElementById('btn-create-scene').addEventListener('click', () => {
+        const input = document.getElementById('input-new-scene-name');
+        const name = input.value.trim() || `Cena ${state.scenes.length + 1}`;
+        const newScene = createBlankScene(name);
+        state.scenes.push(newScene);
+        input.value = '';
+        switchScene(newScene.id);
+        renderSceneManagerModal();
+        showToast(`Cena "${name}" criada!`, 'success');
+      });
+
+      // Modal close buttons
+      document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const m = document.getElementById(btn.dataset.closeModal);
+          m.classList.add('hidden');
+          m.classList.remove('flex');
+        });
+      });
+
+      // Add New Token
+      document.getElementById('btn-add-token').addEventListener('click', () => {
+        const scene = getActiveScene();
+        if (!scene) return;
+        const centerWorld = screenToWorld(canvas.clientWidth / 2 - (state.rightPanelOpen ? 160 : 0), canvas.clientHeight / 2);
+        const newToken = {
+          id: uid(),
+          name: `Personagem ${scene.tokens.length + 1}`,
+          type: 'ally',
+          x: clamp(centerWorld.x, 40, scene.mapWidth - 40),
+          y: clamp(centerWorld.y, 40, scene.mapHeight - 40),
+          size: 1,
+          color: '#10b981',
+          image: null,
+          hp: 20,
+          maxHp: 20,
+          visionRange: 12,
+          visionAngle: 360,
+          rotation: 0,
+          hidden: false,
+          coneColor: '#ef4444',
+          showConeToPlayers: true,
+        };
+        scene.tokens.push(newToken);
+        state.selectedTokenId = newToken.id;
+        setTool('select');
+        renderTokenListUI();
+        renderTokenInspectorUI();
+        updateSceneStatsUI();
+        scheduleSave();
+        broadcastStateUpdate(true);
+        showToast('Novo token adicionado no centro da câmera!', 'success');
+      });
+
+      // Inspector Bindings
+      const getSelToken = () => {
+        const s = getActiveScene();
+        return s && state.selectedTokenId ? s.tokens.find((t) => t.id === state.selectedTokenId) : null;
+      };
+
+      document.getElementById('btn-center-token').addEventListener('click', () => {
+        const t = getSelToken();
+        if (t) centerCameraOnToken(t);
+      });
+
+      document.getElementById('insp-name').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.name = e.target.value;
+        renderTokenListUI();
+        if (!t.image) {
+          document.getElementById('insp-avatar-preview').textContent = t.type === 'light' ? '☀' : (t.name || '?').slice(0, 2).toUpperCase();
+        }
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.querySelectorAll('.insp-type-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = getSelToken();
+          if (!t) return;
+          const newType = btn.dataset.tokenType;
+          t.type = newType;
+          if (newType === 'ally') {
+            t.color = '#10b981';
+          } else if (newType === 'enemy') {
+            t.color = '#ef4444';
+            if (t.visionAngle >= 360) t.visionAngle = 70;
+          } else if (newType === 'light') {
+            t.color = '#f59e0b';
+            t.visionAngle = 360;
+            t.maxHp = 0;
+            t.hp = 0;
+            t.size = 0.5;
+          }
+          renderTokenListUI();
+          renderTokenInspectorUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+        });
+      });
+
+      document.getElementById('insp-avatar-file').addEventListener('change', (e) => {
+        const t = getSelToken();
+        const file = e.target.files[0];
+        if (!t || !file) return;
+        processAvatarFile(file, (dataUrl) => {
+          t.image = dataUrl;
+          renderTokenListUI();
+          renderTokenInspectorUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+          showToast('Avatar atualizado!', 'success');
+        });
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-clear-avatar').addEventListener('click', () => {
+        const t = getSelToken();
+        if (!t) return;
+        t.image = null;
+        renderTokenListUI();
+        renderTokenInspectorUI();
+        scheduleSave();
+        broadcastStateUpdate(true);
+      });
+
+      document.getElementById('insp-color').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.color = e.target.value;
+        document.getElementById('insp-avatar-preview').style.borderColor = t.color;
+        renderTokenListUI();
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-hidden').addEventListener('change', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.hidden = e.target.checked;
+        renderTokenListUI();
+        scheduleSave();
+        broadcastStateUpdate(true);
+      });
+
+      document.getElementById('insp-hp').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.hp = parseInt(e.target.value, 10) || 0;
+        renderTokenListUI();
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-maxhp').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.maxHp = Math.max(0, parseInt(e.target.value, 10) || 0);
+        renderTokenListUI();
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-size').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.size = parseFloat(e.target.value);
+        document.getElementById('insp-size-val').textContent = `${t.size.toFixed(2).replace(/\.00$/, '.0')}x`;
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-range').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.visionRange = parseFloat(e.target.value);
+        document.getElementById('insp-range-val').textContent = `${t.visionRange.toFixed(1)} m`;
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-angle').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.visionAngle = parseFloat(e.target.value);
+        document.getElementById('insp-angle-val').textContent = `${Math.round(t.visionAngle)}°`;
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.querySelectorAll('.preset-angle-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const t = getSelToken();
+          if (!t) return;
+          t.visionAngle = parseFloat(btn.dataset.presetAngle);
+          document.getElementById('insp-angle').value = t.visionAngle;
+          document.getElementById('insp-angle-val').textContent = `${Math.round(t.visionAngle)}°`;
+          scheduleSave();
+          broadcastStateUpdate(true);
+        });
+      });
+
+      document.getElementById('insp-rot').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.rotation = parseFloat(e.target.value);
+        document.getElementById('insp-rot-val').textContent = `${Math.round(t.rotation)}°`;
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-cone-color').addEventListener('input', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.coneColor = e.target.value;
+        scheduleSave();
+        broadcastStateUpdate();
+      });
+
+      document.getElementById('insp-show-cone').addEventListener('change', (e) => {
+        const t = getSelToken();
+        if (!t) return;
+        t.showConeToPlayers = e.target.checked;
+        scheduleSave();
+        broadcastStateUpdate(true);
+      });
+
+      // Map Upload Dropzone & Drag-and-Drop on Window
+      const dropzone = document.getElementById('map-dropzone');
+      const mapInput = document.getElementById('input-map-file');
+      dropzone.addEventListener('click', () => mapInput.click());
+      mapInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) loadMapImageFile(e.target.files[0]);
+        e.target.value = '';
+      });
+      dropzone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-amber-400', 'bg-amber-500/10');
+      });
+      dropzone.addEventListener('dragleave', () => {
+        dropzone.classList.remove('border-amber-400', 'bg-amber-500/10');
+      });
+      dropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-amber-400', 'bg-amber-500/10');
+        if (e.dataTransfer.files[0]) loadMapImageFile(e.dataTransfer.files[0]);
+      });
+
+      // Also allow dropping a map directly onto the canvas in GM mode
+      canvas.addEventListener('dragover', (e) => e.preventDefault());
+      canvas.addEventListener('drop', (e) => {
+        e.preventDefault();
+        if (state.mode === 'gm' && e.dataTransfer.files[0]) {
+          loadMapImageFile(e.dataTransfer.files[0]);
+        }
+      });
+
+      // Grid Controls
+      document.getElementById('map-grid-enabled').addEventListener('change', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.grid.enabled = e.target.checked; scheduleSave(); broadcastStateUpdate(true);
+      });
+      document.getElementById('map-grid-size').addEventListener('input', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.grid.size = parseInt(e.target.value, 10);
+        document.getElementById('map-grid-size-val').textContent = `${s.grid.size} px`;
+        scheduleSave(); broadcastStateUpdate();
+      });
+      document.getElementById('map-grid-meters').addEventListener('input', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.grid.metersPerCell = parseFloat(e.target.value);
+        document.getElementById('map-grid-meters-val').textContent = `${s.grid.metersPerCell.toFixed(1)} m`;
+        scheduleSave(); broadcastStateUpdate();
+      });
+      document.getElementById('map-grid-opacity').addEventListener('input', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.grid.opacity = parseFloat(e.target.value);
+        document.getElementById('map-grid-opacity-val').textContent = `${Math.round(s.grid.opacity * 100)}%`;
+        scheduleSave(); broadcastStateUpdate();
+      });
+      document.getElementById('map-grid-snap').addEventListener('change', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.grid.snap = e.target.checked; scheduleSave(); broadcastStateUpdate(true);
+      });
+
+      document.getElementById('btn-reset-camera').addEventListener('click', resetCameraToMap);
+
+      document.getElementById('btn-clear-walls').addEventListener('click', async () => {
+        const s = getActiveScene(); if (!s) return;
+        const ok = await openDialog({
+          title: 'Apagar Paredes e Portas',
+          message: 'Deseja remover todas as paredes e portas desta cena?',
+          confirmText: 'Apagar Tudo',
+          danger: true,
+        });
+        if (!ok) return;
+        s.walls = [];
+        updateSceneStatsUI();
+        scheduleSave();
+        broadcastStateUpdate(true);
+        showToast('Todas as paredes e portas foram removidas.', 'info');
+      });
+
+      document.getElementById('btn-restore-demo').addEventListener('click', async () => {
+        const ok = await openDialog({
+          title: 'Recriar Cena de Demonstração',
+          message: 'Isso adicionará uma nova cópia limpa da "Mansão Sombria (Demo)" às suas cenas.',
+          confirmText: 'Criar Demo',
+        });
+        if (!ok) return;
+        const demo = createDemoScene();
+        state.scenes.push(demo);
+        switchScene(demo.id);
+        showToast('Cena de demonstração criada!', 'success');
+      });
+
+      // Fog Controls
+      document.getElementById('fog-enabled').addEventListener('change', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.fog.enabled = e.target.checked; scheduleSave(); broadcastStateUpdate(true);
+      });
+      document.getElementById('fog-gm-opacity').addEventListener('input', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.fog.gmOpacity = parseFloat(e.target.value);
+        document.getElementById('fog-gm-opacity-val').textContent = `${Math.round(s.fog.gmOpacity * 100)}%`;
+        scheduleSave();
+      });
+      document.getElementById('fog-exploration').addEventListener('change', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.fog.explorationMemory = e.target.checked; scheduleSave(); broadcastStateUpdate(true);
+      });
+      document.getElementById('fog-hide-enemies').addEventListener('change', (e) => {
+        const s = getActiveScene(); if (!s) return;
+        s.fog.hideEnemiesOutOfSight = e.target.checked; scheduleSave(); broadcastStateUpdate(true);
+      });
+      document.getElementById('btn-clear-exploration').addEventListener('click', () => {
+        const s = getActiveScene(); if (!s) return;
+        clearExploration(s);
+        showToast('Memória de exploração limpa!', 'info');
+      });
+      document.querySelectorAll('.vision-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const s = getActiveScene(); if (!s) return;
+          s.fog.visionMode = btn.dataset.visionMode;
+          renderMapAndFogControlsUI();
+          scheduleSave();
+          broadcastStateUpdate(true);
+        });
+      });
+    }
+
+    /* =========================================================================
+       12. BOOTSTRAP
+       ========================================================================= */
+    async function initApp() {
+      bindUIEvents();
+      applyViewModeUI();
+
+      if (state.isPopupPlayer) {
+        // 2nd Player Window waits for state from GM via BroadcastChannel
+        const fallbackDemo = createDemoScene();
+        state.scenes = [fallbackDemo];
+        state.activeSceneId = fallbackDemo.id;
+        resetCameraToMap();
+        if (syncChannel) {
+          syncChannel.postMessage({ type: 'REQUEST_STATE' });
+        }
+        requestAnimationFrame(renderLoop);
+        return;
+      }
+
+      await UmbraDB.init();
+      const saved = await UmbraDB.load();
+
+      if (saved && Array.isArray(saved.scenes) && saved.scenes.length > 0) {
+        state.scenes = saved.scenes;
+        state.activeSceneId = saved.activeSceneId || saved.scenes[0].id;
+      } else {
+        const demo = createDemoScene();
+        state.scenes = [demo];
+        state.activeSceneId = demo.id;
+        scheduleSave();
+      }
+
+      refreshAllUI();
+      resetCameraToMap();
+      requestAnimationFrame(renderLoop);
+    }
+
+    window.addEventListener('resize', () => {
+      // Canvas auto-resizes smoothly inside renderLoop
+    });
+
+    window.onload = initApp;
+  })();
+  </script>
+</body>
+</html>
